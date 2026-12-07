@@ -125,6 +125,26 @@ test("screenshot writes one picture call per assertion in a new run folder", asy
   assert.doesNotMatch(fs.readFileSync(path.join(folder, "shot.spec.ts"), "utf8"), /screenshot/);
 });
 
+test("the runner starts Playwright with node so Windows can find it", async () => {
+  const folder = withSpec("win");
+  let command = "";
+  let args = [];
+  await saveRun(folder, {
+    env: {},
+    log() {},
+    spawn(cmd, argv) {
+      command = cmd;
+      args = argv;
+      return childProcess({ code: 0 });
+    },
+  });
+  assert.equal(command, process.execPath);
+  assert.equal(args[1], "test");
+  assert.equal(path.basename(args[0]), "cli.js");
+  assert.equal(args.at(-1), path.join(folder, "win.spec.ts"));
+  assert.equal(args.includes("npx"), false);
+});
+
 test("runner output is passed through", async () => {
   const folder = withSpec("out");
   let seen = "";

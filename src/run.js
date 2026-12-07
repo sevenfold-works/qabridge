@@ -1,8 +1,11 @@
+import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { FILES, pbiId, specFileName } from "./paths.js";
 import { childEnv } from "./record.js";
 import { instrumentSpec, runStamp } from "./screenshot.js";
+
+const require = createRequire(import.meta.url);
 
 export const RESULT_LINE = "A test was run for this PBI. This does not prove the business rule.";
 
@@ -32,10 +35,18 @@ export async function saveRun(folder, { spawn, env, log, stdout, screenshot = fa
     specToRun = path.join(runDir, "run.spec.ts");
     log(`Screenshots: runs/${path.basename(runDir)}`);
   }
-  const child = spawn("npx", ["--no-install", "playwright", "test", specToRun], {
+  let cli = "";
+  try {
+    cli = require.resolve("@playwright/test/cli");
+  } catch {
+    log("Playwright is not installed. Run npm install in this project.");
+    return { ok: false, reason: "missing-playwright" };
+  }
+  const child = spawn(process.execPath, [cli, "test", specToRun], {
     cwd: folder,
     env: childEnv(env),
     stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
   });
   if (stdout) {
     child.stdout?.on("data", (chunk) => stdout.write(chunk));
