@@ -150,13 +150,15 @@ An expected result is kept when it is labeled `person`, or when it is labeled `p
 
 ## Optional Azure DevOps
 
+Create each token for one organization. The steps are on Microsoft's page: [Use personal access tokens](https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate?view=azure-devops). Copy the token once, paste it after the matching `export` line below, and do not commit it.
+
 Pull one work item:
 
 ```bash
 node src/cli.js 123 --pull <org> <project>
 ```
 
-Set `AZURE_DEVOPS_READ_PAT` in the shell. It is used only for that read. A token in the environment does not pull by itself.
+Set `AZURE_DEVOPS_READ_PAT` in the shell. It needs Work items (read), scope `vso.work`. It is used only for that read. A token in the environment does not pull by itself.
 
 ```bash
 export AZURE_DEVOPS_READ_PAT=
@@ -168,7 +170,7 @@ Push after the local run, into a plan and suite you already have:
 node src/cli.js 123 --push <org> <project> <plan-id> <suite-id>
 ```
 
-Set `AZURE_DEVOPS_WRITE_PAT` in the shell. Creating the test case needs permission to edit work items (`vso.work_write`). Adding it to the suite and posting the run also need test write (`vso.test_write`). This command does not create a plan or a suite.
+Set `AZURE_DEVOPS_WRITE_PAT` in the shell. Creating the test case needs Work items (read and write), scope `vso.work_write`. Adding it to the suite and posting the run also need Test management (read and write), scope `vso.test_write`. This command does not create a plan or a suite.
 
 ```bash
 export AZURE_DEVOPS_WRITE_PAT=
@@ -185,3 +187,19 @@ A stopped push can leave a Test Case or an in-progress run in Azure DevOps. The 
 ## What a result means
 
 A green result means the generated test ran. It does not prove the business rule. A red result is not, by itself, a business defect. If your session note disagrees with the later run, the later run stays the evidence and the note stays in the folder.
+
+## License
+
+Copyright 2026 Sevenfold Works
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
