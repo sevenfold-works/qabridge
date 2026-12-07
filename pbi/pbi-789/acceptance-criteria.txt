@@ -1,6 +1,0 @@
-Entering a valid username and password (secret_sauce) logs the user in and redirects them to /inventory.html.
-Clicking Add to cart changes the button text to Remove and increases the red cart badge counter in the top-right corner by 1.
-Clicking the shopping cart icon navigates to /cart.html.
-Entering valid values in all three fields and clicking Continue navigates to /checkout-step-two.html.
-Clicking Finish on the overview page navigates to /checkout-complete.html.
-The confirmation page displays the heading Thank you for your order! and a Back Home button.

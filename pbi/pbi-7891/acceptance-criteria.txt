@@ -1,3 +1,0 @@
-Entering tomsmith and SuperSecretPassword! and clicking Login opens https://the-internet.herokuapp.com/secure.
-The secure page shows the heading Secure Area.
-The secure page shows a Logout link.

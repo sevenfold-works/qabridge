@@ -1,2 +1,0 @@
-Choosing departure city Paris and destination city London and finding flights opens https://blazedemo.com/reserve.php.
-The reserve page shows the heading Flights from Paris to London:.

@@ -1,3 +1,0 @@
-Application URL: https://blazedemo.com/
-
-A traveler can search for a flight from Paris to London.
