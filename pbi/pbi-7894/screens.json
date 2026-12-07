@@ -1,0 +1,41 @@
+{
+  "screens": [
+    {
+      "url": "https://www.saucedemo.com/",
+      "controls": [
+        {
+          "role": "button",
+          "name": "Dismiss error",
+          "testId": "error-button",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Login",
+          "testId": "login-button",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "textbox",
+          "name": "Username",
+          "testId": "username",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "textbox",
+          "name": "Password",
+          "testId": "password",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "heading",
+          "name": "Accepted usernames are:"
+        },
+        {
+          "role": "heading",
+          "name": "Password for all users:"
+        }
+      ]
+    }
+  ]
+}

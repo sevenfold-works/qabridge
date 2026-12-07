@@ -1,0 +1,41 @@
+{
+  "title": "Shopper buys Sauce Labs Backpack and reaches the order confirmation",
+  "preconditions": "The Swag Labs login page at https://www.saucedemo.com/ is open. This purchase uses standard_user, secret_sauce, Jane, Doe, and 12345. The cart starts empty.",
+  "steps": [
+    "On the login page, enter standard_user in the Username textbox [username].",
+    "Enter secret_sauce in the Password textbox [password].",
+    "Click the Login button [login-button].",
+    "On the inventory page, click Add to cart for Sauce Labs Backpack [add-to-cart-sauce-labs-backpack].",
+    "Click the cart icon [shopping-cart-link].",
+    "On the cart page, click Checkout [checkout].",
+    "On the checkout page, enter Jane in First Name [firstName].",
+    "Enter Doe in Last Name [lastName].",
+    "Enter 12345 in Zip/Postal Code [postalCode].",
+    "Click Continue [continue].",
+    "On the overview page, click Finish [finish]."
+  ],
+  "expectedResults": [
+    {
+      "text": "Level 1. Entering standard_user and secret_sauce and clicking Login opens the inventory page at /inventory.html.",
+      "source": "pbi"
+    },
+    {
+      "text": "Level 2. Clicking Add to cart for Sauce Labs Backpack and then the cart opens the cart page at /cart.html.",
+      "source": "pbi"
+    },
+    {
+      "text": "Level 3. Clicking Checkout opens the checkout page at /checkout-step-one.html.",
+      "source": "pbi"
+    },
+    {
+      "text": "Level 4. Entering Jane, Doe, and 12345 and clicking Continue opens the overview page at /checkout-step-two.html.",
+      "source": "pbi"
+    },
+    {
+      "text": "Level 5. Clicking Finish opens the confirmation page at /checkout-complete.html and shows the heading Thank you for your order! and a Back Home button.",
+      "source": "pbi"
+    }
+  ],
+  "checks": [],
+  "gaps": []
+}

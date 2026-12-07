@@ -1,0 +1,2 @@
+The page has a link named Get started.
+The page has a link named Testing documentation.

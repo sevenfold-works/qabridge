@@ -1,0 +1,27 @@
+{
+  "title": "A person logs into the secure area",
+  "preconditions": "The login page at https://the-internet.herokuapp.com/login is open. The page publishes the username tomsmith and the password SuperSecretPassword!.",
+  "steps": [
+    "On the login page, enter tomsmith in the Username textbox.",
+    "Enter SuperSecretPassword! in the Password textbox.",
+    "Click the Login button."
+  ],
+  "expectedResults": [
+    {
+      "text": "Entering tomsmith and SuperSecretPassword! and clicking Login opens https://the-internet.herokuapp.com/secure.",
+      "source": "pbi"
+    },
+    {
+      "text": "The secure page shows the heading Secure Area.",
+      "source": "pbi"
+    },
+    {
+      "text": "The secure page shows a Logout link.",
+      "source": "pbi"
+    }
+  ],
+  "checks": [],
+  "gaps": [
+    "The collected controls for Username, Password, and Login have no test id, so the steps cannot name a locator."
+  ]
+}

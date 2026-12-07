@@ -1,0 +1,3 @@
+Entering student and Password123 and clicking Submit opens https://practicetestautomation.com/logged-in-successfully/.
+The logged-in page shows the heading Logged In Successfully.
+The logged-in page shows a Log out link.

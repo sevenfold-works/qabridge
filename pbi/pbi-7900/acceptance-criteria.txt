@@ -1,0 +1,5 @@
+Level 1. Entering standard_user and secret_sauce and clicking Login opens the inventory page at /inventory.html.
+Level 2. Clicking Add to cart for Sauce Labs Backpack and then the cart opens the cart page at /cart.html.
+Level 3. Clicking Checkout opens the checkout page at /checkout-step-one.html.
+Level 4. Entering Jane, Doe, and 12345 and clicking Continue opens the overview page at /checkout-step-two.html.
+Level 5. Clicking Finish opens the confirmation page at /checkout-complete.html and shows the heading Thank you for your order! and a Back Home button.

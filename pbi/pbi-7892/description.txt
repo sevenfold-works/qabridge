@@ -1,0 +1,3 @@
+Application URL: https://practicetestautomation.com/practice-test-login/
+
+A student can log in with the username and password published on the practice login page.

@@ -1,0 +1,3 @@
+Application URL: https://the-internet.herokuapp.com/login
+
+A person can log into the secure area with the username and password published on the login page.

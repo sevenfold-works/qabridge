@@ -1,0 +1,414 @@
+{
+  "screens": [
+    {
+      "url": "https://www.saucedemo.com/",
+      "controls": [
+        {
+          "role": "button",
+          "name": "Login",
+          "testId": "login-button",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "textbox",
+          "name": "Username",
+          "testId": "username",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "textbox",
+          "name": "Password",
+          "testId": "password",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "heading",
+          "name": "Accepted usernames are:"
+        },
+        {
+          "role": "heading",
+          "name": "Password for all users:"
+        }
+      ]
+    },
+    {
+      "url": "https://www.saucedemo.com/inventory.html",
+      "controls": [
+        {
+          "role": "link",
+          "name": "X",
+          "testId": "social-x",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "link",
+          "name": "Facebook",
+          "testId": "social-facebook",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "link",
+          "name": "LinkedIn",
+          "testId": "social-linkedin",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Open Menu",
+          "testId": "react-burger-menu-btn",
+          "testAttr": "id"
+        },
+        {
+          "role": "button",
+          "name": "Cart, empty",
+          "testId": "shopping-cart-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "View details for Sauce Labs Backpack",
+          "testId": "item-4-img-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "View details for Sauce Labs Backpack",
+          "testId": "item-4-title-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Add to cart",
+          "testId": "add-to-cart-sauce-labs-backpack",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "View details for Sauce Labs Bike Light",
+          "testId": "item-0-img-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "View details for Sauce Labs Bike Light",
+          "testId": "item-0-title-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Add to cart",
+          "testId": "add-to-cart-sauce-labs-bike-light",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "View details for Sauce Labs Bolt T-Shirt",
+          "testId": "item-1-img-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "View details for Sauce Labs Bolt T-Shirt",
+          "testId": "item-1-title-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Add to cart",
+          "testId": "add-to-cart-sauce-labs-bolt-t-shirt",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "View details for Sauce Labs Fleece Jacket",
+          "testId": "item-5-img-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "View details for Sauce Labs Fleece Jacket",
+          "testId": "item-5-title-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Add to cart",
+          "testId": "add-to-cart-sauce-labs-fleece-jacket",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "View details for Sauce Labs Onesie",
+          "testId": "item-2-img-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "View details for Sauce Labs Onesie",
+          "testId": "item-2-title-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Add to cart",
+          "testId": "add-to-cart-sauce-labs-onesie",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "View details for Test.allTheThings() T-Shirt (Red)",
+          "testId": "item-3-img-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "View details for Test.allTheThings() T-Shirt (Red)",
+          "testId": "item-3-title-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Add to cart",
+          "testId": "add-to-cart-test.allthethings()-t-shirt-(red)",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "combobox",
+          "name": "Sort products",
+          "testId": "product-sort-container",
+          "testAttr": "data-test"
+        }
+      ]
+    },
+    {
+      "url": "https://www.saucedemo.com/cart.html",
+      "controls": [
+        {
+          "role": "link",
+          "name": "X",
+          "testId": "social-x",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "link",
+          "name": "Facebook",
+          "testId": "social-facebook",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "link",
+          "name": "LinkedIn",
+          "testId": "social-linkedin",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Open Menu",
+          "testId": "react-burger-menu-btn",
+          "testAttr": "id"
+        },
+        {
+          "role": "button",
+          "name": "Cart, 1 items",
+          "testId": "shopping-cart-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "View details for Sauce Labs Backpack",
+          "testId": "item-4-title-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Remove",
+          "testId": "remove-sauce-labs-backpack",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Continue Shopping",
+          "testId": "continue-shopping",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Checkout",
+          "testId": "checkout",
+          "testAttr": "data-test"
+        }
+      ]
+    },
+    {
+      "url": "https://www.saucedemo.com/checkout-step-one.html",
+      "controls": [
+        {
+          "role": "link",
+          "name": "X",
+          "testId": "social-x",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "link",
+          "name": "Facebook",
+          "testId": "social-facebook",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "link",
+          "name": "LinkedIn",
+          "testId": "social-linkedin",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Open Menu",
+          "testId": "react-burger-menu-btn",
+          "testAttr": "id"
+        },
+        {
+          "role": "button",
+          "name": "Cart, 1 items",
+          "testId": "shopping-cart-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Cancel",
+          "testId": "cancel",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Continue",
+          "testId": "continue",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "textbox",
+          "name": "First Name",
+          "testId": "firstName",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "textbox",
+          "name": "Last Name",
+          "testId": "lastName",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "textbox",
+          "name": "Zip/Postal Code",
+          "testId": "postalCode",
+          "testAttr": "data-test"
+        }
+      ]
+    },
+    {
+      "url": "https://www.saucedemo.com/checkout-step-two.html",
+      "controls": [
+        {
+          "role": "link",
+          "name": "X",
+          "testId": "social-x",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "link",
+          "name": "Facebook",
+          "testId": "social-facebook",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "link",
+          "name": "LinkedIn",
+          "testId": "social-linkedin",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Open Menu",
+          "testId": "react-burger-menu-btn",
+          "testAttr": "id"
+        },
+        {
+          "role": "button",
+          "name": "Cart, 1 items",
+          "testId": "shopping-cart-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "View details for Sauce Labs Backpack",
+          "testId": "item-4-title-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Cancel",
+          "testId": "cancel",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Finish",
+          "testId": "finish",
+          "testAttr": "data-test"
+        }
+      ]
+    },
+    {
+      "url": "https://www.saucedemo.com/checkout-complete.html",
+      "controls": [
+        {
+          "role": "link",
+          "name": "X",
+          "testId": "social-x",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "link",
+          "name": "Facebook",
+          "testId": "social-facebook",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "link",
+          "name": "LinkedIn",
+          "testId": "social-linkedin",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Open Menu",
+          "testId": "react-burger-menu-btn",
+          "testAttr": "id"
+        },
+        {
+          "role": "button",
+          "name": "Cart, empty",
+          "testId": "shopping-cart-link",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Back Home",
+          "testId": "back-to-products",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "button",
+          "name": "Generate PDF order",
+          "testId": "generate-pdf-order",
+          "testAttr": "data-test"
+        },
+        {
+          "role": "heading",
+          "name": "Thank you for your order!",
+          "testId": "complete-header",
+          "testAttr": "data-test"
+        }
+      ]
+    }
+  ]
+}

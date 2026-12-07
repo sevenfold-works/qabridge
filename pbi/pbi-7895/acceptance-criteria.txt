@@ -1,0 +1,2 @@
+Opening Samsung galaxy s6, clicking Add to cart, and opening the cart shows that phone on https://www.demoblaze.com/cart.html.
+The cart page shows a Place Order button.

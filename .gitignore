@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+.env
+pbi/**/*.zip
+pbi/**/*.webm
+pbi/**/*.har
+pbi/**/trace/
+pbi/**/runs/
+docs/

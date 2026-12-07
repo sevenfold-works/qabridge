@@ -1,0 +1,26 @@
+{
+  "title": "Playwright homepage offers a way to get started",
+  "preconditions": "The browser can open https://playwright.dev/.",
+  "steps": [
+    "Open https://playwright.dev/",
+    "Find the Get started link",
+    "Find the Testing documentation link"
+  ],
+  "expectedResults": [
+    {
+      "text": "The page has a link named Get started.",
+      "source": "pbi"
+    },
+    {
+      "text": "The page has a link named Testing documentation.",
+      "source": "pbi"
+    }
+  ],
+  "checks": [
+    {
+      "text": "The page has a link named Get started.",
+      "source": "pbi"
+    }
+  ],
+  "gaps": []
+}

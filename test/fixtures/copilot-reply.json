@@ -1,0 +1,8 @@
+{
+  "title": "Save an order",
+  "preconditions": "The user is signed in.",
+  "steps": ["Open the order", "Save it"],
+  "expectedResults": [{ "text": "The order total is 10.", "source": "pbi" }],
+  "checks": [],
+  "gaps": []
+}

@@ -1,0 +1,8 @@
+{
+  "id": 42,
+  "fields": {
+    "System.Title": "Save an order",
+    "System.Description": "<p>The user can save an order.</p>",
+    "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>The order total is 10.</li></ul>"
+  }
+}

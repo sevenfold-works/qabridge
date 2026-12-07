@@ -1,0 +1,1 @@
+Open the Playwright site at https://playwright.dev/ and confirm the homepage offers a way to get started.

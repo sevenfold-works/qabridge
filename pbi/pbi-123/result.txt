@@ -1,0 +1,3 @@
+PBI: 123
+Result: passed
+A test was run for this PBI. This does not prove the business rule.

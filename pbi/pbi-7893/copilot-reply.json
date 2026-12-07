@@ -1,0 +1,23 @@
+{
+  "title": "A traveler searches for a flight from Paris to London",
+  "preconditions": "The BlazeDemo home page at https://blazedemo.com/ is open.",
+  "steps": [
+    "Choose Paris in the departure city list.",
+    "Choose London in the destination city list.",
+    "Click Find Flights."
+  ],
+  "expectedResults": [
+    {
+      "text": "Choosing departure city Paris and destination city London and finding flights opens https://blazedemo.com/reserve.php.",
+      "source": "pbi"
+    },
+    {
+      "text": "The reserve page shows the heading Flights from Paris to London:.",
+      "source": "pbi"
+    }
+  ],
+  "checks": [],
+  "gaps": [
+    "The departure list, the destination list, and Find Flights have no test id, so the steps cannot name a locator."
+  ]
+}

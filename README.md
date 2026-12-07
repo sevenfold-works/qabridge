@@ -1,0 +1,179 @@
+# qabridge
+
+One command turns a local PBI folder into a manual test case and a Playwright test.
+
+A manual tester starts with the [QA](#qa) section below.
+
+Azure DevOps is optional. When you use it, this command is the only caller, and it uses the REST API.
+
+## QA
+
+You still write the requirement, and you still open the screens. The command writes the files around that.
+
+Use the same PBI number every time. `123` is the sample. Your folder will be `pbi/pbi-123`.
+
+### Once, on your machine
+
+From this project folder:
+
+```bash
+npm install
+npx playwright install chromium
+```
+
+On macOS 12, install Chromium only. Do not install a newer Playwright than this project already has.
+
+### What you start with
+
+Two files, in `pbi/pbi-123`:
+
+- `description.txt` — what the PBI asks for
+- `acceptance-criteria.txt` — the sentences that say how you know it worked
+
+You can type them, or pull them from Azure DevOps. If either one is missing or blank, the command stops and names the gap.
+
+### Each time you run
+
+```bash
+node src/cli.js 123
+```
+
+Replace `123` with your PBI number. One run does the next missing step. When it finishes, run it again.
+
+1. **Collect controls.** The command lists the screens named in the acceptance criteria. A browser opens. Open each screen, wait about a second after it looks ready, then close the browser. This saves buttons, links, fields, and headings, including the test id when the page has one. Two buttons with the same name stay separate when their test ids differ. This visit finds locators. It does not record the test, and it does not keep what you type. Scroll only if more of the page loads. Open a closed menu if you need what is inside it. A screenshot is not needed on this visit.
+2. **Handoff.** The next run writes `handoff.md`. That file already includes the control list. Give Copilot that file only. Do not also attach `screens.json`, a trace, a video, or a screenshot. A name in square brackets, such as `[login-button]`, is the test id.
+3. **Reply.** Save Copilot's answer in the same folder as `copilot-reply.json`. The command does not write this file. Name each control with the test id from the handoff, as in `Click Login [login-button]`. Put a real value in a type step, such as `Enter secret_sauce in Password [password]`. "A valid username" is not a value the command will type. An expected result must be a sentence from the description or the acceptance criteria (`"source": "pbi"`), or a sentence you wrote yourself (`"source": "person"`). Do not use words you only saw on the screen.
+4. **Case and test.** The next run writes `case.md` and `123.spec.ts`. Read `case.md`. That is the manual case. The test is written from your reply and the collected test ids. Each expected sentence sits above the lines that carry it out. A page address that ends in `.html` is checked. A heading named in that sentence is checked when it was collected. If a typed value or a control is missing, `case.md` lists the gap.
+5. **Run.** The next run runs the test and writes `result.txt`.
+
+After `result.txt` exists, another run says the folder is complete.
+
+If Copilot did not keep an expected result from the PBI, you get `case.md` and no test. Fix the reply, save it again, and run the command again.
+
+### Go back
+
+```bash
+node src/cli.js 123 --menu
+```
+
+Press Enter to do the next step. Type a number to go back. The command removes the later files for you. The description and the acceptance criteria stay.
+
+The choices are: collect controls again, write the handoff again, save a new Copilot reply, build the case and test again, or run the test again. You only see the choices that apply to the step you are on.
+
+### Save a picture of each assertion
+
+```bash
+node src/cli.js 123 --screenshot
+```
+
+Each check in the test is saved as its own picture, after that check has settled. The pictures go in a new folder under `pbi/pbi-123/runs/`. Run it again and you get another folder. This also runs when `result.txt` is already there. The spec in the PBI folder is not rewritten.
+
+### What the result means
+
+A passing result means the generated test finished. It does not prove the business rule. A sentence that never became a check can stay a comment, and the run can still pass. Read the page, and read `case.md` for gaps. A failing result means a step or a check did not finish. It is not, by itself, a product defect.
+
+`session-note.txt` is optional. You can write `pass` or `fail` after you looked at the page. The later run stays the evidence.
+
+### Look at the sample
+
+`pbi/pbi-123` is already filled in, against https://playwright.dev/. Read the files in the order above. It is a teaching sample, not a real PBI.
+
+### Azure DevOps, if you use it
+
+Pull the two text files:
+
+```bash
+node src/cli.js 123 --pull <org> <project>
+```
+
+That needs `AZURE_DEVOPS_READ_PAT` in the shell. It fills `description.txt` and `acceptance-criteria.txt` only. The control list, the handoff, the reply, the case, and the test stay on your machine.
+
+Push is a separate step, after `result.txt` exists, and it needs a plan and a suite that already exist. Ask the person who owns the Azure project before you push. The command details are in [Optional Azure DevOps](#optional-azure-devops) below.
+
+## Run
+
+```bash
+npm install
+npx playwright install chromium
+node src/cli.js 123
+```
+
+`123` is the PBI number. The command creates `pbi/pbi-123` and works inside that folder. Pass the same number every time.
+
+Install the Playwright browser once, before the first visit. `npm install` does not download it.
+
+This project pins Playwright 1.61.1. On macOS 12, Playwright 1.62 and later cannot install Chromium.
+
+Each run does one next step.
+
+```bash
+node src/cli.js 123 --menu
+node src/cli.js 123 --screenshot
+```
+
+`--menu` lets you redo an earlier step. Press Enter to continue. Type a number to go back. The command removes the later files. The description and the acceptance criteria stay.
+
+`--screenshot` runs the test and saves one picture for each assertion in a new folder, `pbi/pbi-123/runs/<time>/`. A picture is taken after that check has settled. This also runs when `result.txt` is already there. The saved spec is left as it is.
+
+## What the command does
+
+- **Collect controls.** It lists the screens named in the acceptance criteria, then opens a browser. You open each screen and wait about a second. It saves the role, name, and test id of each visible link, button, field, and heading. Two controls with the same name stay separate when their test ids differ. It does not record a click script, and it does not keep what you type.
+- **One handoff.** The next run writes `handoff.md`. That file has the PBI text and the control list. Square brackets are test ids. Give Copilot that file only.
+- **A test from the reply.** After you save `copilot-reply.json`, the next run writes `case.md` and the Playwright test. A step that names a collected test id becomes a click or a fill. A concrete value, such as `secret_sauce`, is typed. A vague value, such as "a valid username", is left as a gap in the case. Each expected sentence sits above the lines that carry it out. A page address that ends in `.html` is checked. A heading named in that sentence is checked when it was collected.
+- **The later run is the evidence.** A green result means that generated test finished. It does not prove the business rule. A sentence with no matching line can stay a comment, and the run can still pass.
+
+## Folder files
+
+| File | What it is |
+| --- | --- |
+| `description.txt` or `description.html` | PBI description |
+| `acceptance-criteria.txt` or `acceptance-criteria.html` | Acceptance criteria |
+| `screens.json` | Controls collected on the visit |
+| `handoff.md` | The only file you give to Copilot |
+| `copilot-reply.json` | Copilot's reply, saved by you |
+| `case.md` | Manual test case, including gaps |
+| `<pbi-number>.spec.ts` | Playwright test written from the reply and the collected test ids |
+| `runs/<time>/` | Pictures from `--screenshot`, one file per assertion |
+| `session-note.txt` | Optional pass or fail note |
+| `result.txt` | Later run. This is the evidence that can be pushed |
+| `push.json` | Written only after you pass `--push` |
+
+An older folder may still contain `clicks.spec.ts`. That file is the previous click script. A new visit uses `screens.json` instead. Other `.txt` notes in the folder are copied into the handoff. The visit itself does not take a screenshot.
+
+If the description or the acceptance criteria are missing or blank, the command names the gap and stops.
+
+## Copilot
+
+Give Copilot `handoff.md` only. Do not attach a trace, a video, or a snapshot. Save the reply as `copilot-reply.json`.
+
+An expected result is kept when it is labeled `person`, or when it is labeled `pbi` and that sentence is in the PBI text. Anything taken from the screen is left as a gap.
+
+## Optional Azure DevOps
+
+Pull one work item:
+
+```bash
+node src/cli.js 123 --pull <org> <project>
+```
+
+Set `AZURE_DEVOPS_READ_PAT` in the shell. It is used only for that read. A token in the environment does not pull by itself.
+
+Push after the local run, into a plan and suite you already have:
+
+```bash
+node src/cli.js 123 --push <org> <project> <plan-id> <suite-id>
+```
+
+Set `AZURE_DEVOPS_WRITE_PAT` in the shell. Creating the test case needs permission to edit work items (`vso.work_write`). Adding it to the suite and posting the run also need test write (`vso.test_write`). This command does not create a plan or a suite.
+
+The read token is not used for the push. Neither token is written into the folder, the handoff, or the test.
+
+If the suite add does not return a test point id, the push stops and does not open a run. VERIFY that your Azure DevOps project accepts a suite add without a configuration id. Some projects require one, and this command does not ask for one yet.
+
+Do not put the tokens in the folder. Do not commit them, a `.env` file, a trace, or a click script that still contains a typed secret.
+
+A stopped push can leave a Test Case or an in-progress run in Azure DevOps. The command does not delete those. Remove them there if you do not want them.
+
+## What a result means
+
+A green result means the generated test ran. It does not prove the business rule. A red result is not, by itself, a business defect. If your session note disagrees with the later run, the later run stays the evidence and the note stays in the folder.

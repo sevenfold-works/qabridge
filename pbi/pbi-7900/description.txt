@@ -1,0 +1,5 @@
+Application URL: https://www.saucedemo.com
+
+A shopper signs in, adds Sauce Labs Backpack, and completes checkout.
+
+The purchase uses standard_user and secret_sauce. The checkout name is Jane Doe and the postal code is 12345.
