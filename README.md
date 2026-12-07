@@ -158,6 +158,10 @@ node src/cli.js 123 --pull <org> <project>
 
 Set `AZURE_DEVOPS_READ_PAT` in the shell. It is used only for that read. A token in the environment does not pull by itself.
 
+```bash
+export AZURE_DEVOPS_READ_PAT=
+```
+
 Push after the local run, into a plan and suite you already have:
 
 ```bash
@@ -165,6 +169,10 @@ node src/cli.js 123 --push <org> <project> <plan-id> <suite-id>
 ```
 
 Set `AZURE_DEVOPS_WRITE_PAT` in the shell. Creating the test case needs permission to edit work items (`vso.work_write`). Adding it to the suite and posting the run also need test write (`vso.test_write`). This command does not create a plan or a suite.
+
+```bash
+export AZURE_DEVOPS_WRITE_PAT=
+```
 
 The read token is not used for the push. Neither token is written into the folder, the handoff, or the test.
 
