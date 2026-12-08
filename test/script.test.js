@@ -36,6 +36,39 @@ test("a reply step uses a collected test id and skips a missing typed value", ()
   assert.equal(result.gaps.some((gap) => gap.includes("secret_sauce")), false);
 });
 
+test("a named link on a page without .html is asserted by role when it has no test id", () => {
+  const result = actionsFromWalk({
+    steps: [
+      "Open https://playwright.dev/.",
+      "On the homepage, look for the link named Get started.",
+      "On the homepage, look for the link named Testing documentation.",
+    ],
+    screens: {
+      screens: [
+        {
+          url: "https://playwright.dev/",
+          controls: [
+            { role: "link", name: "Docs" },
+            { role: "link", name: "Get started" },
+            { role: "link", name: "Testing documentation" },
+          ],
+        },
+      ],
+    },
+    expected: [
+      "The page has a link named Get started.",
+      "The page has a link named Testing documentation.",
+    ],
+  });
+  const script = result.lines.join("\n");
+  assert.match(script, /goto\('https:\/\/playwright\.dev\/'\)/);
+  assert.match(script, /getByRole\('link', \{ name: 'Get started', exact: true \}\)/);
+  assert.match(script, /getByRole\('link', \{ name: 'Testing documentation', exact: true \}\)/);
+  assert.equal(script.includes("Docs"), false);
+  assert.match(result.sections[0].lines.join("\n"), /Get started/);
+  assert.match(result.sections[1].lines.join("\n"), /Testing documentation/);
+});
+
 test("an expected sentence sits above the lines that carry it out", () => {
   const result = actionsFromWalk({
     steps: [

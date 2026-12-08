@@ -1,0 +1,416 @@
+{
+  "screens": [
+    {
+      "url": "https://playwright.dev/",
+      "controls": [
+        {
+          "role": "link",
+          "name": "Skip to main content"
+        },
+        {
+          "role": "link",
+          "name": "Playwright"
+        },
+        {
+          "role": "link",
+          "name": "Docs"
+        },
+        {
+          "role": "link",
+          "name": "MCP"
+        },
+        {
+          "role": "link",
+          "name": "CLI"
+        },
+        {
+          "role": "link",
+          "name": "API"
+        },
+        {
+          "role": "link",
+          "name": "GitHub repository"
+        },
+        {
+          "role": "link",
+          "name": "Discord server"
+        },
+        {
+          "role": "link",
+          "name": "TypeScript"
+        },
+        {
+          "role": "link",
+          "name": "Python"
+        },
+        {
+          "role": "link",
+          "name": ".NET"
+        },
+        {
+          "role": "link",
+          "name": "Java"
+        },
+        {
+          "role": "link",
+          "name": "Get started"
+        },
+        {
+          "role": "link",
+          "name": "Star microsoft/playwright on GitHub"
+        },
+        {
+          "role": "link",
+          "name": "102k+ stargazers on GitHub"
+        },
+        {
+          "role": "link",
+          "name": "Testing documentation"
+        },
+        {
+          "role": "link",
+          "name": "CLI documentation"
+        },
+        {
+          "role": "link",
+          "name": "MCP documentation"
+        },
+        {
+          "role": "link",
+          "name": "Model Context Protocol"
+        },
+        {
+          "role": "link",
+          "name": "Test generator"
+        },
+        {
+          "role": "link",
+          "name": "Trace Viewer"
+        },
+        {
+          "role": "link",
+          "name": "VS Code extension"
+        },
+        {
+          "role": "button",
+          "name": "Node.js"
+        },
+        {
+          "role": "button",
+          "name": "Switch between dark and light mode (currently system mode)"
+        },
+        {
+          "role": "button",
+          "name": "Search (Meta+k)"
+        },
+        {
+          "role": "heading",
+          "name": "Playwright enables reliable web automation for testing, scripting, and AI agents"
+        },
+        {
+          "role": "heading",
+          "name": "Playwright Test"
+        },
+        {
+          "role": "heading",
+          "name": "Playwright CLI"
+        },
+        {
+          "role": "heading",
+          "name": "Playwright MCP"
+        },
+        {
+          "role": "heading",
+          "name": "Built for testing"
+        },
+        {
+          "role": "heading",
+          "name": "Auto-wait and web-first assertions"
+        },
+        {
+          "role": "heading",
+          "name": "Test isolation"
+        },
+        {
+          "role": "heading",
+          "name": "Resilient locators"
+        },
+        {
+          "role": "heading",
+          "name": "Parallelism and sharding"
+        },
+        {
+          "role": "heading",
+          "name": "Built for AI agents"
+        },
+        {
+          "role": "heading",
+          "name": "Accessibility snapshots, not screenshots"
+        },
+        {
+          "role": "heading",
+          "name": "MCP server"
+        },
+        {
+          "role": "heading",
+          "name": "CLI for coding agents"
+        },
+        {
+          "role": "heading",
+          "name": "Session monitoring"
+        },
+        {
+          "role": "heading",
+          "name": "Powerful tooling"
+        },
+        {
+          "role": "heading",
+          "name": "Test generator"
+        },
+        {
+          "role": "heading",
+          "name": "Trace Viewer"
+        },
+        {
+          "role": "heading",
+          "name": "VS Code extension"
+        },
+        {
+          "role": "heading",
+          "name": "Chosen by companies and open source projects"
+        }
+      ]
+    },
+    {
+      "url": "https://playwright.dev/docs/intro",
+      "controls": [
+        {
+          "role": "link",
+          "name": "Skip to main content"
+        },
+        {
+          "role": "link",
+          "name": "Playwright"
+        },
+        {
+          "role": "link",
+          "name": "Docs"
+        },
+        {
+          "role": "link",
+          "name": "MCP"
+        },
+        {
+          "role": "link",
+          "name": "CLI"
+        },
+        {
+          "role": "link",
+          "name": "API"
+        },
+        {
+          "role": "link",
+          "name": "GitHub repository"
+        },
+        {
+          "role": "link",
+          "name": "Discord server"
+        },
+        {
+          "role": "link",
+          "name": "Installation"
+        },
+        {
+          "role": "link",
+          "name": "Writing tests"
+        },
+        {
+          "role": "link",
+          "name": "Generating tests"
+        },
+        {
+          "role": "link",
+          "name": "Running and debugging tests"
+        },
+        {
+          "role": "link",
+          "name": "Trace viewer"
+        },
+        {
+          "role": "link",
+          "name": "Setting up CI"
+        },
+        {
+          "role": "link",
+          "name": "VS Code"
+        },
+        {
+          "role": "link",
+          "name": "Release notes"
+        },
+        {
+          "role": "link",
+          "name": "Canary releases"
+        },
+        {
+          "role": "link",
+          "name": "Agents"
+        },
+        {
+          "role": "link",
+          "name": "Annotations"
+        },
+        {
+          "role": "link",
+          "name": "Command line"
+        },
+        {
+          "role": "link",
+          "name": "Configuration"
+        },
+        {
+          "role": "link",
+          "name": "Configuration (use)"
+        },
+        {
+          "role": "link",
+          "name": "Emulation"
+        },
+        {
+          "role": "link",
+          "name": "Fixtures"
+        },
+        {
+          "role": "link",
+          "name": "Global setup and teardown"
+        },
+        {
+          "role": "link",
+          "name": "Parallelism"
+        },
+        {
+          "role": "link",
+          "name": "Parameterize tests"
+        },
+        {
+          "role": "link",
+          "name": "Projects"
+        },
+        {
+          "role": "link",
+          "name": "Reporters"
+        },
+        {
+          "role": "link",
+          "name": "Retries"
+        },
+        {
+          "role": "button",
+          "name": "Node.js"
+        },
+        {
+          "role": "button",
+          "name": "Switch between dark and light mode (currently system mode)"
+        },
+        {
+          "role": "button",
+          "name": "Search (Meta+k)"
+        },
+        {
+          "role": "button",
+          "name": "Getting Started"
+        },
+        {
+          "role": "button",
+          "name": "Playwright Test"
+        },
+        {
+          "role": "button",
+          "name": "Guides"
+        },
+        {
+          "role": "button",
+          "name": "Migration"
+        },
+        {
+          "role": "button",
+          "name": "Integrations"
+        },
+        {
+          "role": "button",
+          "name": "Copy code to clipboard"
+        },
+        {
+          "role": "heading",
+          "name": "Installation"
+        },
+        {
+          "role": "heading",
+          "name": "Introduction​",
+          "testId": "introduction",
+          "testAttr": "id"
+        },
+        {
+          "role": "heading",
+          "name": "Installing Playwright​",
+          "testId": "installing-playwright",
+          "testAttr": "id"
+        },
+        {
+          "role": "heading",
+          "name": "Using npm, yarn or pnpm​",
+          "testId": "using-npm-yarn-or-pnpm",
+          "testAttr": "id"
+        },
+        {
+          "role": "heading",
+          "name": "Using the VS Code Extension​",
+          "testId": "using-the-vs-code-extension",
+          "testAttr": "id"
+        },
+        {
+          "role": "heading",
+          "name": "What's Installed​",
+          "testId": "whats-installed",
+          "testAttr": "id"
+        },
+        {
+          "role": "heading",
+          "name": "Running the Example Test​",
+          "testId": "running-the-example-test",
+          "testAttr": "id"
+        },
+        {
+          "role": "heading",
+          "name": "HTML Test Reports​",
+          "testId": "html-test-reports",
+          "testAttr": "id"
+        },
+        {
+          "role": "heading",
+          "name": "Running the Example Test in UI Mode​",
+          "testId": "running-the-example-test-in-ui-mode",
+          "testAttr": "id"
+        },
+        {
+          "role": "heading",
+          "name": "Updating Playwright​",
+          "testId": "updating-playwright",
+          "testAttr": "id"
+        },
+        {
+          "role": "heading",
+          "name": "System requirements​",
+          "testId": "system-requirements",
+          "testAttr": "id"
+        },
+        {
+          "role": "heading",
+          "name": "What's next​",
+          "testId": "whats-next",
+          "testAttr": "id"
+        }
+      ]
+    }
+  ]
+}

@@ -2,6 +2,15 @@ function jsString(value) {
   return `'${String(value).replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
 }
 
+function visibleLine(control) {
+  if (control.role === "heading") {
+    return `await expect(page.getByRole('heading', { name: ${jsString(control.name)} })).toBeVisible();`;
+  }
+  if (control.testId) return `await expect(${locator(control)}).toBeVisible();`;
+  if (!control.role) return "";
+  return `await expect(page.getByRole(${jsString(control.role)}, { name: ${jsString(control.name)}, exact: true })).toBeVisible();`;
+}
+
 function locator(control) {
   const id = jsString(control.testId);
   if (control.testAttr === "data-testid") return `page.getByTestId(${id})`;
@@ -225,23 +234,15 @@ export function actionsFromWalk({ steps, screens, expected, checks }) {
     });
   }
 
-  const finalPage = pages.find((page) => lastPath && page.url.includes(lastPath));
+  const finalPage = lastPath
+    ? pages.find((page) => page.url.includes(lastPath))
+    : pages.find((page) => page.url === firstUrl);
   for (const control of finalPage?.controls || []) {
     if (!control.name || control.name.length < 8) continue;
     if (!expectedText.includes(control.name)) continue;
-    if (control.role === "heading") {
-      annotated.push({
-        line: `await expect(page.getByRole('heading', { name: ${jsString(control.name)} })).toBeVisible();`,
-        kind: "visible",
-        name: control.name,
-      });
-    } else if (control.testId) {
-      annotated.push({
-        line: `await expect(${locator(control)}).toBeVisible();`,
-        kind: "visible",
-        name: control.name,
-      });
-    }
+    const line = visibleLine(control);
+    if (!line) continue;
+    annotated.push({ line, kind: "visible", name: control.name });
   }
 
   const kept = annotated.filter((item) => item.line.startsWith("await "));
