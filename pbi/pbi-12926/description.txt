@@ -1,0 +1,7 @@
+Application URL: https://parabank.parasoft.com/parabank/index.htm
+
+ParaBank is a public demo bank. This PBI walks one customer from login through a new savings account, a bill payment, a transaction search, a profile update, and logout.
+
+The login is qb12926a and bridge12926. The new account type is SAVINGS. The bill payment is 1 dollar to City Water, 10 Test Lane, Austin, TX, 78701, phone 5125550199, account 99999. The profile name is Quinn Bridge at that same address and phone.
+
+Each run opens another savings account, which moves 100 dollars from the checking account, and pays 1 dollar. The demo account has to have enough money left.

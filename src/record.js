@@ -5,7 +5,60 @@ import { FILES } from "./paths.js";
 import { rememberPage, screenList } from "./screens.js";
 
 const TOKEN_KEYS = ["AZURE_DEVOPS_READ_PAT", "AZURE_DEVOPS_WRITE_PAT"];
-const ROLES = ["link", "button", "textbox", "checkbox", "radio", "combobox", "heading"];
+const ROLES = ["link", "button", "textbox", "searchbox", "checkbox", "radio", "combobox", "switch", "tab", "heading"];
+
+export function settleDomId(id) {
+  const text = String(id || "").trim();
+  if (!text) return null;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text)) return null;
+  if (text.startsWith("__") && !text.includes("--")) return null;
+  if (text.startsWith("__") && text.includes("--")) {
+    const suffix = text.slice(text.lastIndexOf("--") + 2).trim();
+    if (!suffix || suffix.startsWith("__")) return null;
+    return { testId: suffix.slice(0, 80), testAttr: "id-suffix" };
+  }
+  return { testId: text.slice(0, 80), testAttr: "id" };
+}
+
+export function domLooksBusy(root, getStyle) {
+  const look = root || globalThis.document;
+  const styleOf = getStyle || globalThis.getComputedStyle;
+  if (!look || !styleOf) return false;
+  const nodes = look.querySelectorAll(".sapUiLocalBusyIndicator, .sapMBusyIndicator, .sapMBusyDialog, .sapUiBusy, [aria-busy='true']");
+  for (const node of nodes) {
+    const style = styleOf(node);
+    if (!style || style.display === "none" || style.visibility === "hidden") continue;
+    if (typeof node.getClientRects === "function" && node.getClientRects().length === 0) continue;
+    return true;
+  }
+  return false;
+}
+
+export async function waitUntilQuiet(isBusy, options = {}) {
+  const timeout = options.timeout ?? 15000;
+  const quiet = options.quiet ?? 500;
+  const poll = options.poll ?? 200;
+  const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const now = options.now ?? (() => Date.now());
+  const cancelled = options.cancelled ?? (() => false);
+  const start = now();
+  let quietSince = null;
+  while (now() - start < timeout) {
+    if (cancelled()) return false;
+    let busy = false;
+    try {
+      busy = await isBusy();
+    } catch {
+      return false;
+    }
+    if (cancelled()) return false;
+    if (busy) quietSince = null;
+    else if (quietSince == null) quietSince = now();
+    else if (now() - quietSince >= quiet) return true;
+    await sleep(poll);
+  }
+  return false;
+}
 
 export function childEnv(env) {
   const next = { ...env };
@@ -31,32 +84,79 @@ export async function readControls(page) {
   const controls = [];
   for (const role of ROLES) {
     const locator = page.getByRole(role);
-    const count = Math.min(await locator.count(), 30);
+    const count = Math.min(await locator.count(), 80);
     for (let index = 0; index < count; index += 1) {
       const item = locator.nth(index);
       const visible = await item.isVisible().catch(() => false);
       if (!visible) continue;
       const details = await item.evaluate((node) => {
-        const label = node.getAttribute("aria-label") || node.innerText || node.getAttribute("value") || node.getAttribute("placeholder") || "";
-        const named = [
-          ["data-test", node.getAttribute("data-test")],
-          ["data-testid", node.getAttribute("data-testid")],
-          ["id", node.id],
-        ].find(([, value]) => value && value.trim());
-        return {
-          name: label.replace(/\s+/g, " ").trim().slice(0, 80),
-          testId: named ? named[1].trim().slice(0, 80) : "",
-          testAttr: named ? named[0] : "",
+        const clean = (value) => String(value || "").replace(/\s+/g, " ").trim().slice(0, 80).replace(/:$/, "");
+        const stable = (value) => {
+          const text = String(value || "").trim();
+          if (!text) return "";
+          if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text)) return "";
+          return text;
         };
-      }).catch(() => ({ name: "", testId: "", testAttr: "" }));
+        let label = node.getAttribute("aria-label") || "";
+        const labelledBy = node.getAttribute("aria-labelledby");
+        if (!clean(label) && labelledBy) {
+          label = labelledBy.split(/\s+/).map((id) => document.getElementById(id)?.innerText || "").join(" ");
+        }
+        if (!clean(label) && node.id) {
+          const forLabel = document.querySelector(`label[for="${CSS.escape(node.id)}"]`);
+          if (forLabel) label = forLabel.innerText;
+        }
+        if (!clean(label)) {
+          const wrap = node.closest("label");
+          if (wrap && wrap !== node) label = wrap.innerText;
+        }
+        if (!clean(label)) label = node.innerText || node.getAttribute("placeholder") || node.getAttribute("title") || "";
+        if (!clean(label)) {
+          const row = node.closest("tr");
+          const cells = row ? [...row.children] : [];
+          const other = cells.find((cell) => !cell.contains(node));
+          label = other?.innerText || node.previousElementSibling?.innerText || node.parentElement?.previousElementSibling?.innerText || "";
+        }
+        if (!clean(label)) label = node.getAttribute("value") || "";
+        return {
+          name: clean(label),
+          dataTest: stable(node.getAttribute("data-test")),
+          dataTestId: stable(node.getAttribute("data-testid")),
+          id: node.id || "",
+          nameAttr: stable(node.getAttribute("name")),
+        };
+      }).catch(() => ({ name: "", dataTest: "", dataTestId: "", id: "", nameAttr: "" }));
       if (!details.name) continue;
+      const settled = settleDomId(details.id);
+      const named = [
+        ["data-test", details.dataTest],
+        ["data-testid", details.dataTestId],
+        settled && [settled.testAttr, settled.testId],
+        ["name", details.nameAttr],
+      ].find((entry) => entry && entry[1]);
       const control = { role, name: details.name };
-      if (details.testId) {
-        control.testId = details.testId;
-        control.testAttr = details.testAttr;
+      if (named) {
+        control.testId = named[1];
+        control.testAttr = named[0];
       }
       controls.push(control);
     }
+  }
+  const hiddenHeadings = await page.evaluate(() => {
+    const clean = (value) => String(value || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    return [...document.querySelectorAll("h1, h2")].flatMap((node) => {
+      const style = getComputedStyle(node);
+      const hidden = style.display === "none" || style.visibility === "hidden" || node.getClientRects().length === 0;
+      const name = clean(node.innerText);
+      if (!hidden || !name) return [];
+      return [{ name }];
+    });
+  }).catch(() => []);
+  const seen = new Set(controls.filter((item) => item.role === "heading").map((item) => item.name.toLowerCase()));
+  for (const heading of hiddenHeadings) {
+    if (seen.has(heading.name.toLowerCase())) continue;
+    seen.add(heading.name.toLowerCase());
+    controls.push({ role: "heading", name: heading.name, hidden: true });
   }
   return controls;
 }
@@ -67,7 +167,10 @@ export async function collectWithBrowser() {
   const page = await browser.newPage();
   const pages = [];
   let timer;
-  const snapshot = async () => {
+  let generation = 0;
+  const snapshot = async (token) => {
+    await waitUntilQuiet(() => page.evaluate(domLooksBusy), { cancelled: () => token !== generation });
+    if (token !== generation) return;
     const url = page.url();
     if (!url.startsWith("http")) return;
     const controls = await readControls(page);
@@ -77,18 +180,24 @@ export async function collectWithBrowser() {
   };
   page.on("framenavigated", (frame) => {
     if (frame !== page.mainFrame()) return;
+    const token = ++generation;
     clearTimeout(timer);
     timer = setTimeout(() => {
-      snapshot().catch(() => {});
+      snapshot(token).catch(() => {});
     }, 1000);
   });
   page.on("close", () => {
+    generation += 1;
+    clearTimeout(timer);
     browser.close().catch(() => {});
   });
   await new Promise((resolve) => {
-    browser.on("disconnected", resolve);
+    browser.on("disconnected", () => {
+      generation += 1;
+      clearTimeout(timer);
+      resolve();
+    });
   });
-  clearTimeout(timer);
   return { pages };
 }
 

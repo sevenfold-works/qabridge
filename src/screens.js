@@ -9,7 +9,7 @@ export function screenList(description, acceptance) {
     found.push(value);
   };
   for (const match of text.matchAll(/https?:\/\/[^\s)]+/g)) add(match[0]);
-  for (const match of text.matchAll(/\/[A-Za-z0-9][A-Za-z0-9./_-]*\.html/g)) add(match[0]);
+  for (const match of text.matchAll(/\/[A-Za-z0-9][A-Za-z0-9./_-]*\.html?/g)) add(match[0]);
   for (const match of text.matchAll(/\b((?:[A-Za-z]+ ){1,3}page)\b/g)) {
     add(match[1].replace(/^(the|a)\s+/i, ""));
   }
@@ -32,6 +32,7 @@ export function rememberPage(pages, page) {
     const saved = { role, name };
     if (testId) saved.testId = testId;
     if (testId && testAttr) saved.testAttr = testAttr;
+    if (control.hidden) saved.hidden = true;
     controls.push(saved);
   }
   return [...pages.filter((item) => item.url !== page.url), { url: page.url, controls }];

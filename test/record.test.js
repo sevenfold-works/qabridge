@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { inspect } from "../src/folder.js";
-import { record } from "../src/record.js";
+import { domLooksBusy, record, settleDomId, waitUntilQuiet } from "../src/record.js";
 import { readyTexts, tempFolder, write } from "../src/support.js";
 
 test("the visit receives no tokens and saves control names", async () => {
@@ -86,4 +86,46 @@ test("a missing browser prints the install step", async () => {
   });
   assert.equal(result.ok, false);
   assert.match(logs.join("\n"), /npx playwright install chromium/);
+});
+
+test("a Fiori generated id is dropped and a view suffix is kept", () => {
+  assert.equal(settleDomId("__button0"), null);
+  assert.equal(settleDomId("__xmlview1"), null);
+  assert.deepEqual(settleDomId("__xmlview1--saveBtn"), { testId: "saveBtn", testAttr: "id-suffix" });
+  assert.deepEqual(settleDomId("myComp---main--saveBtn"), { testId: "myComp---main--saveBtn", testAttr: "id" });
+});
+
+test("a visible Fiori busy spinner counts as busy and a hidden one does not", () => {
+  const shown = { style: { display: "block", visibility: "visible" }, getClientRects: () => [{}] };
+  const hidden = { style: { display: "none", visibility: "visible" }, getClientRects: () => [{}] };
+  const look = (nodes) => ({ querySelectorAll: () => nodes });
+  assert.equal(domLooksBusy(look([shown]), (node) => node.style), true);
+  assert.equal(domLooksBusy(look([hidden]), (node) => node.style), false);
+  assert.equal(domLooksBusy(look([]), () => ({})), false);
+});
+
+test("the visit waits until the busy spinner has been gone for a moment", async () => {
+  let time = 0;
+  let checks = 0;
+  const quiet = await waitUntilQuiet(async () => checks++ < 2, {
+    now: () => time,
+    sleep: async (ms) => {
+      time += ms;
+    },
+    timeout: 5000,
+    quiet: 500,
+    poll: 200,
+  });
+  assert.equal(quiet, true);
+  let stuck = 0;
+  const gaveUp = await waitUntilQuiet(async () => true, {
+    now: () => stuck,
+    sleep: async (ms) => {
+      stuck += ms;
+    },
+    timeout: 1000,
+    quiet: 500,
+    poll: 200,
+  });
+  assert.equal(gaveUp, false);
 });

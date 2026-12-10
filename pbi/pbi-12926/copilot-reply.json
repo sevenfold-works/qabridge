@@ -1,0 +1,80 @@
+{
+  "title": "Customer logs in, opens a savings account, pays a bill, and updates the profile",
+  "preconditions": "The ParaBank demo at https://parabank.parasoft.com/parabank/index.htm is open. The customer qb12926a can log in with bridge12926, and the checking account has enough money to open a savings account and pay 1 dollar.",
+  "steps": [
+    "Enter qb12926a in Username [username].",
+    "Enter bridge12926 in Password [password].",
+    "Click the Log In button.",
+    "Click the Open New Account link.",
+    "Choose SAVINGS [type].",
+    "Click the Open New Account button.",
+    "Click the Bill Pay link.",
+    "Enter City Water in Payee Name [payee.name].",
+    "Enter 10 Test Lane in Address [payee.address.street].",
+    "Enter Austin in City [payee.address.city].",
+    "Enter TX in State [payee.address.state].",
+    "Enter 78701 in Zip Code [payee.address.zipCode].",
+    "Enter 5125550199 in Phone # [payee.phoneNumber].",
+    "Enter 99999 in Account # [payee.accountNumber].",
+    "Enter 99999 in Verify Account # [verifyAccount].",
+    "Enter 1 in Amount: $ [amount].",
+    "Click the Send Payment button.",
+    "Click the Find Transactions link.",
+    "Enter 1 in Find by Amount [amount].",
+    "Click the FIND TRANSACTIONS button [findByAmount].",
+    "Click the Update Contact Info link.",
+    "Enter Quinn in First Name [customer.firstName].",
+    "Enter Bridge in Last Name [customer.lastName].",
+    "Enter 10 Test Lane in Address [customer.address.street].",
+    "Enter Austin in City [customer.address.city].",
+    "Enter TX in State [customer.address.state].",
+    "Enter 78701 in Zip Code [customer.address.zipCode].",
+    "Enter 5125550199 in Phone # [customer.phoneNumber].",
+    "Click the Update Profile button.",
+    "Click the Log Out link."
+  ],
+  "expectedResults": [
+    {
+      "text": "Level 1. Clicking the Log In button opens /overview.htm and shows the heading Accounts Overview.",
+      "source": "pbi"
+    },
+    {
+      "text": "Level 2. Clicking the Open New Account link opens /openaccount.htm and shows the heading Open New Account.",
+      "source": "pbi"
+    },
+    {
+      "text": "Level 3. Clicking the Open New Account button shows the heading Account Opened!",
+      "source": "pbi"
+    },
+    {
+      "text": "Level 4. Clicking the Bill Pay link opens /billpay.htm and shows the heading Bill Payment Service.",
+      "source": "pbi"
+    },
+    {
+      "text": "Level 5. Clicking the Send Payment button shows the heading Bill Payment Complete.",
+      "source": "pbi"
+    },
+    {
+      "text": "Level 6. Clicking the Find Transactions link opens /findtrans.htm and shows the heading Find Transactions.",
+      "source": "pbi"
+    },
+    {
+      "text": "Level 7. Clicking the FIND TRANSACTIONS button shows the heading Transaction Results.",
+      "source": "pbi"
+    },
+    {
+      "text": "Level 8. Clicking the Update Contact Info link opens /updateprofile.htm and shows the heading Update Profile.",
+      "source": "pbi"
+    },
+    {
+      "text": "Level 9. Clicking the Update Profile button shows the heading Profile Updated.",
+      "source": "pbi"
+    },
+    {
+      "text": "Level 10. Clicking the Log Out link returns to /index.htm and shows the heading Customer Login.",
+      "source": "pbi"
+    }
+  ],
+  "checks": [],
+  "gaps": []
+}

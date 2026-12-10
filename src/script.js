@@ -15,11 +15,27 @@ function locator(control) {
   const id = jsString(control.testId);
   if (control.testAttr === "data-testid") return `page.getByTestId(${id})`;
   if (control.testAttr === "id") return `page.locator(${jsString(`[id="${control.testId}"]`)})`;
+  if (control.testAttr === "name") return `page.locator(${jsString(`[name="${control.testId}"]`)})`;
+  if (control.testAttr === "id-suffix") return `page.locator(${jsString(`[id$="--${control.testId}"]`)})`;
   return `page.locator(${jsString(`[data-test="${control.testId}"]`)})`;
+}
+
+function actionTarget(control) {
+  if (control.testId) return locator(control);
+  if (!control.role) return "";
+  return `page.getByRole(${jsString(control.role)}, { name: ${jsString(control.name)}, exact: true })`;
 }
 
 function typedValue(step) {
   const match = String(step).match(/\b(?:enter|type|fill)\s+(.+?)\s+in\b/i);
+  if (!match) return null;
+  const value = match[1].trim().replace(/^the\s+/i, "");
+  if (/^(a|an)\s+/i.test(value) || /^valid\b/i.test(value)) return null;
+  return value;
+}
+
+function chosenValue(step) {
+  const match = String(step).match(/\b(?:choose|select)\s+(.+?)\s+\[/i);
   if (!match) return null;
   const value = match[1].trim().replace(/^the\s+/i, "");
   if (/^(a|an)\s+/i.test(value) || /^valid\b/i.test(value)) return null;
@@ -45,7 +61,7 @@ function indexControls(screens) {
 }
 
 function pagePath(url) {
-  return String(url || "").replace(/^https?:\/\/[^/]+/, "");
+  return String(url || "").replace(/^https?:\/\/[^/]+/, "").replace(/[?#].*$/, "");
 }
 
 const STOP = new Set(
@@ -185,40 +201,166 @@ export function actionsFromWalk({ steps, screens, expected, checks }) {
   const asserted = new Set();
   const notes = expected || [];
   const expectedText = notes.join("\n");
-  const expectedPaths = [...expectedText.matchAll(/\/[A-Za-z0-9][A-Za-z0-9./_-]*\.html/g)].map((match) => match[0]);
+  const expectedPaths = [...expectedText.matchAll(/\/[A-Za-z0-9][A-Za-z0-9./_-]*\.html?/g)].map((match) => match[0]);
   const firstUrl = pages.find((page) => String(page.url).startsWith("http"))?.url;
+  const seenVisible = new Set();
   if (firstUrl) annotated.push({ line: `await page.goto(${jsString(firstUrl)});`, kind: "goto" });
+
+  function urlLine(path) {
+    return `await expect(page).toHaveURL(/${path.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/);`;
+  }
 
   function assertPath(path) {
     if (!path || asserted.has(path)) return;
     if (!expectedPaths.some((item) => path.endsWith(item) || item.endsWith(path))) return;
     asserted.add(path);
-    annotated.push({
-      line: `await expect(page).toHaveURL(/${path.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/);`,
-      kind: "url",
-      path,
+    annotated.push({ line: urlLine(path), kind: "url", path });
+  }
+
+  function pageForPath(path) {
+    return pages.find((page) => {
+      const current = pagePath(page.url);
+      return current === path || current.endsWith(path) || path.endsWith(current);
     });
+  }
+
+  function pushVisible(control) {
+    if (!control?.name || control.name.length < 8 || control.role !== "heading") return;
+    const key = `${control.role}\n${control.name}`;
+    if (seenVisible.has(key)) return;
+    const line = visibleLine(control);
+    if (!line) return;
+    seenVisible.add(key);
+    annotated.push({ line, kind: "visible", name: control.name });
+  }
+
+  function relatedText(step, control) {
+    return notes.filter((note) => {
+      if (!note.includes(control.name)) return false;
+      if (/\blink\b/i.test(step) && !/\blink\b/i.test(note)) return false;
+      if (/\bbutton\b/i.test(step) && !/\bbutton\b/i.test(note)) return false;
+      return true;
+    }).join("\n");
+  }
+
+  function assertAfterClick(step, control) {
+    const text = relatedText(step, control);
+    if (!text) return;
+    const homes = pages.filter((page) => (page.controls || []).some((item) => item.role === control.role && item.name === control.name && item.testId === control.testId));
+    const homePages = homes.length === 1 ? homes : [];
+    for (const path of expectedPaths.filter((item) => text.includes(item))) {
+      assertPath(path);
+      for (const item of pageForPath(path)?.controls || []) {
+        if (text.includes(`heading ${item.name}`)) pushVisible(item);
+      }
+    }
+    for (const page of homePages) {
+      for (const item of page.controls || []) {
+        if (text.includes(`heading ${item.name}`)) pushVisible(item);
+      }
+    }
+  }
+
+  function clickedControl(step) {
+    const text = String(step);
+    const hits = [];
+    for (const page of pages) {
+      for (const control of page.controls || []) {
+        if (!control.name || control.name.length < 3) continue;
+        if (!["button", "link", "switch", "tab"].includes(control.role)) continue;
+        if (!text.toLowerCase().includes(control.name.toLowerCase())) continue;
+        hits.push({ ...control, url: page.url });
+      }
+    }
+    if (!hits.length) return null;
+    const longest = Math.max(...hits.map((item) => item.name.length));
+    let pool = hits.filter((item) => item.name.length === longest);
+    if (/\blink\b/i.test(text)) pool = pool.filter((item) => item.role === "link");
+    else if (/\bbutton\b/i.test(text)) pool = pool.filter((item) => item.role === "button");
+    else if (/\bswitch\b/i.test(text)) pool = pool.filter((item) => item.role === "switch");
+    else if (/\btab\b/i.test(text)) pool = pool.filter((item) => item.role === "tab");
+    const unique = [];
+    const seen = new Set();
+    for (const item of pool) {
+      const key = `${item.role}\n${item.name.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(item);
+    }
+    return unique.length === 1 ? unique[0] : null;
+  }
+
+  function filledControl(step) {
+    const text = String(step);
+    const hits = [];
+    for (const page of pages) {
+      for (const control of page.controls || []) {
+        if (!control.name || control.name.length < 3) continue;
+        if (control.role !== "textbox" && control.role !== "searchbox") continue;
+        if (!text.toLowerCase().includes(control.name.toLowerCase())) continue;
+        hits.push({ ...control, url: page.url });
+      }
+    }
+    if (!hits.length) return null;
+    const longest = Math.max(...hits.map((item) => item.name.length));
+    const pool = hits.filter((item) => item.name.length === longest);
+    const unique = [];
+    const seen = new Set();
+    for (const item of pool) {
+      const key = `${item.role}\n${item.name.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(item);
+    }
+    return unique.length === 1 ? unique[0] : null;
   }
 
   for (const step of steps || []) {
     const ids = controlIds(step);
-    if (ids.length === 0) continue;
     const click = /\bclick\b/i.test(step);
+    if (ids.length === 0) {
+      const value = typedValue(step);
+      if (!click && !value) continue;
+      const control = click ? clickedControl(step) : filledControl(step);
+      if (!control) {
+        gaps.push(click ? `No collected button or link matched: ${step}` : `No collected field matched: ${step}`);
+        continue;
+      }
+      const target = actionTarget(control);
+      if (!target) continue;
+      if (click) {
+        const homes = pages.filter((page) => (page.controls || []).some((item) => item.role === control.role && item.name === control.name));
+        if (homes.length === 1) assertPath(pagePath(homes[0].url));
+        annotated.push({ line: `await ${target}.click();`, kind: "action", step });
+        assertAfterClick(step, control);
+      } else {
+        annotated.push({ line: `await ${target}.fill(${jsString(value)});`, kind: "action", step });
+      }
+      continue;
+    }
     const value = typedValue(step);
+    const chosen = chosenValue(step);
     for (const testId of ids) {
       const matches = byId.get(testId);
       if (!matches?.length) {
         gaps.push(`The control [${testId}] was not in the locator walk.`);
         continue;
       }
+      const named = matches.filter((item) => item.name && step.toLowerCase().includes(item.name.toLowerCase()));
+      const match = named.length === 1 ? named[0] : matches[0];
       const urls = [...new Set(matches.map((item) => item.url))];
       if (click) {
         if (urls.length === 1) assertPath(pagePath(urls[0]));
-        annotated.push({ line: `await ${locator(matches[0])}.click();`, kind: "action", step });
+        annotated.push({ line: `await ${actionTarget(match)}.click();`, kind: "action", step });
+        assertAfterClick(step, match);
+        continue;
+      }
+      if (chosen && ids.length === 1 && match.role === "combobox") {
+        annotated.push({ line: `await ${actionTarget(match)}.selectOption({ label: ${jsString(chosen)} });`, kind: "action", step });
         continue;
       }
       if (value && ids.length === 1) {
-        annotated.push({ line: `await ${locator(matches[0])}.fill(${jsString(value)});`, kind: "action", step });
+        annotated.push({ line: `await ${actionTarget(match)}.fill(${jsString(value)});`, kind: "action", step });
         continue;
       }
       gaps.push(`No typed value was given for [${testId}].`);
@@ -228,7 +370,7 @@ export function actionsFromWalk({ steps, screens, expected, checks }) {
   const lastPath = expectedPaths[expectedPaths.length - 1];
   if (lastPath && ![...asserted].some((item) => item.endsWith(lastPath) || lastPath.endsWith(item))) {
     annotated.push({
-      line: `await expect(page).toHaveURL(/${lastPath.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/);`,
+      line: urlLine(lastPath),
       kind: "url",
       path: lastPath,
     });
@@ -242,6 +384,9 @@ export function actionsFromWalk({ steps, screens, expected, checks }) {
     if (!expectedText.includes(control.name)) continue;
     const line = visibleLine(control);
     if (!line) continue;
+    const key = `${control.role}\n${control.name}`;
+    if (seenVisible.has(key)) continue;
+    seenVisible.add(key);
     annotated.push({ line, kind: "visible", name: control.name });
   }
 

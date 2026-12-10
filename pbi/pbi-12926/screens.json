@@ -1,0 +1,809 @@
+{
+  "screens": [
+    {
+      "url": "https://parabank.parasoft.com/parabank/index.htm",
+      "controls": [
+        {
+          "role": "link",
+          "name": "About Us"
+        },
+        {
+          "role": "link",
+          "name": "Services"
+        },
+        {
+          "role": "link",
+          "name": "Products"
+        },
+        {
+          "role": "link",
+          "name": "Locations"
+        },
+        {
+          "role": "link",
+          "name": "Admin Page"
+        },
+        {
+          "role": "link",
+          "name": "home"
+        },
+        {
+          "role": "link",
+          "name": "about"
+        },
+        {
+          "role": "link",
+          "name": "contact"
+        },
+        {
+          "role": "link",
+          "name": "Forgot login info?"
+        },
+        {
+          "role": "link",
+          "name": "Register"
+        },
+        {
+          "role": "link",
+          "name": "Withdraw Funds"
+        },
+        {
+          "role": "link",
+          "name": "Transfer Funds"
+        },
+        {
+          "role": "link",
+          "name": "Check Balances"
+        },
+        {
+          "role": "link",
+          "name": "Make Deposits"
+        },
+        {
+          "role": "link",
+          "name": "Bill Pay"
+        },
+        {
+          "role": "link",
+          "name": "Account History"
+        },
+        {
+          "role": "link",
+          "name": "READ MORE"
+        },
+        {
+          "role": "link",
+          "name": "ParaBank Is Now Re-Opened"
+        },
+        {
+          "role": "link",
+          "name": "New! Online Bill Pay"
+        },
+        {
+          "role": "link",
+          "name": "New! Online Account Transfers"
+        },
+        {
+          "role": "link",
+          "name": "Site Map"
+        },
+        {
+          "role": "link",
+          "name": "Contact Us"
+        },
+        {
+          "role": "link",
+          "name": "www.parasoft.com"
+        },
+        {
+          "role": "button",
+          "name": "Log In"
+        },
+        {
+          "role": "textbox",
+          "name": "Username",
+          "testId": "username",
+          "testAttr": "name"
+        },
+        {
+          "role": "textbox",
+          "name": "Password",
+          "testId": "password",
+          "testAttr": "name"
+        },
+        {
+          "role": "heading",
+          "name": "Customer Login"
+        },
+        {
+          "role": "heading",
+          "name": "LATEST NEWS"
+        }
+      ]
+    },
+    {
+      "url": "https://parabank.parasoft.com/parabank/overview.htm",
+      "controls": [
+        {
+          "role": "link",
+          "name": "About Us"
+        },
+        {
+          "role": "link",
+          "name": "Services"
+        },
+        {
+          "role": "link",
+          "name": "Products"
+        },
+        {
+          "role": "link",
+          "name": "Locations"
+        },
+        {
+          "role": "link",
+          "name": "Admin Page"
+        },
+        {
+          "role": "link",
+          "name": "home"
+        },
+        {
+          "role": "link",
+          "name": "about"
+        },
+        {
+          "role": "link",
+          "name": "contact"
+        },
+        {
+          "role": "link",
+          "name": "Open New Account"
+        },
+        {
+          "role": "link",
+          "name": "Accounts Overview"
+        },
+        {
+          "role": "link",
+          "name": "Transfer Funds"
+        },
+        {
+          "role": "link",
+          "name": "Bill Pay"
+        },
+        {
+          "role": "link",
+          "name": "Find Transactions"
+        },
+        {
+          "role": "link",
+          "name": "Update Contact Info"
+        },
+        {
+          "role": "link",
+          "name": "Request Loan"
+        },
+        {
+          "role": "link",
+          "name": "Log Out"
+        },
+        {
+          "role": "link",
+          "name": "14121"
+        },
+        {
+          "role": "link",
+          "name": "14343"
+        },
+        {
+          "role": "link",
+          "name": "Site Map"
+        },
+        {
+          "role": "link",
+          "name": "Contact Us"
+        },
+        {
+          "role": "link",
+          "name": "www.parasoft.com"
+        },
+        {
+          "role": "heading",
+          "name": "Account Services"
+        },
+        {
+          "role": "heading",
+          "name": "Accounts Overview"
+        },
+        {
+          "role": "heading",
+          "name": "Error!",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "url": "https://parabank.parasoft.com/parabank/openaccount.htm",
+      "controls": [
+        {
+          "role": "link",
+          "name": "About Us"
+        },
+        {
+          "role": "link",
+          "name": "Services"
+        },
+        {
+          "role": "link",
+          "name": "Products"
+        },
+        {
+          "role": "link",
+          "name": "Locations"
+        },
+        {
+          "role": "link",
+          "name": "Admin Page"
+        },
+        {
+          "role": "link",
+          "name": "home"
+        },
+        {
+          "role": "link",
+          "name": "about"
+        },
+        {
+          "role": "link",
+          "name": "contact"
+        },
+        {
+          "role": "link",
+          "name": "Open New Account"
+        },
+        {
+          "role": "link",
+          "name": "Accounts Overview"
+        },
+        {
+          "role": "link",
+          "name": "Transfer Funds"
+        },
+        {
+          "role": "link",
+          "name": "Bill Pay"
+        },
+        {
+          "role": "link",
+          "name": "Find Transactions"
+        },
+        {
+          "role": "link",
+          "name": "Update Contact Info"
+        },
+        {
+          "role": "link",
+          "name": "Request Loan"
+        },
+        {
+          "role": "link",
+          "name": "Log Out"
+        },
+        {
+          "role": "link",
+          "name": "Site Map"
+        },
+        {
+          "role": "link",
+          "name": "Contact Us"
+        },
+        {
+          "role": "link",
+          "name": "www.parasoft.com"
+        },
+        {
+          "role": "button",
+          "name": "Open New Account"
+        },
+        {
+          "role": "combobox",
+          "name": "CHECKING SAVINGS",
+          "testId": "type",
+          "testAttr": "id"
+        },
+        {
+          "role": "combobox",
+          "name": "14121 14343",
+          "testId": "fromAccountId",
+          "testAttr": "id"
+        },
+        {
+          "role": "heading",
+          "name": "Account Services"
+        },
+        {
+          "role": "heading",
+          "name": "Open New Account"
+        },
+        {
+          "role": "heading",
+          "name": "Account Opened!",
+          "hidden": true
+        },
+        {
+          "role": "heading",
+          "name": "Error!",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "url": "https://parabank.parasoft.com/parabank/billpay.htm",
+      "controls": [
+        {
+          "role": "link",
+          "name": "About Us"
+        },
+        {
+          "role": "link",
+          "name": "Services"
+        },
+        {
+          "role": "link",
+          "name": "Products"
+        },
+        {
+          "role": "link",
+          "name": "Locations"
+        },
+        {
+          "role": "link",
+          "name": "Admin Page"
+        },
+        {
+          "role": "link",
+          "name": "home"
+        },
+        {
+          "role": "link",
+          "name": "about"
+        },
+        {
+          "role": "link",
+          "name": "contact"
+        },
+        {
+          "role": "link",
+          "name": "Open New Account"
+        },
+        {
+          "role": "link",
+          "name": "Accounts Overview"
+        },
+        {
+          "role": "link",
+          "name": "Transfer Funds"
+        },
+        {
+          "role": "link",
+          "name": "Bill Pay"
+        },
+        {
+          "role": "link",
+          "name": "Find Transactions"
+        },
+        {
+          "role": "link",
+          "name": "Update Contact Info"
+        },
+        {
+          "role": "link",
+          "name": "Request Loan"
+        },
+        {
+          "role": "link",
+          "name": "Log Out"
+        },
+        {
+          "role": "link",
+          "name": "Site Map"
+        },
+        {
+          "role": "link",
+          "name": "Contact Us"
+        },
+        {
+          "role": "link",
+          "name": "www.parasoft.com"
+        },
+        {
+          "role": "button",
+          "name": "Send Payment"
+        },
+        {
+          "role": "textbox",
+          "name": "Payee Name",
+          "testId": "payee.name",
+          "testAttr": "name"
+        },
+        {
+          "role": "textbox",
+          "name": "Address",
+          "testId": "payee.address.street",
+          "testAttr": "name"
+        },
+        {
+          "role": "textbox",
+          "name": "City",
+          "testId": "payee.address.city",
+          "testAttr": "name"
+        },
+        {
+          "role": "textbox",
+          "name": "State",
+          "testId": "payee.address.state",
+          "testAttr": "name"
+        },
+        {
+          "role": "textbox",
+          "name": "Zip Code",
+          "testId": "payee.address.zipCode",
+          "testAttr": "name"
+        },
+        {
+          "role": "textbox",
+          "name": "Phone #",
+          "testId": "payee.phoneNumber",
+          "testAttr": "name"
+        },
+        {
+          "role": "textbox",
+          "name": "Account #",
+          "testId": "payee.accountNumber",
+          "testAttr": "name"
+        },
+        {
+          "role": "textbox",
+          "name": "Verify Account #",
+          "testId": "verifyAccount",
+          "testAttr": "name"
+        },
+        {
+          "role": "textbox",
+          "name": "Amount: $",
+          "testId": "amount",
+          "testAttr": "name"
+        },
+        {
+          "role": "combobox",
+          "name": "14343 14121",
+          "testId": "fromAccountId",
+          "testAttr": "name"
+        },
+        {
+          "role": "heading",
+          "name": "Account Services"
+        },
+        {
+          "role": "heading",
+          "name": "Bill Payment Service"
+        },
+        {
+          "role": "heading",
+          "name": "Bill Payment Complete",
+          "hidden": true
+        },
+        {
+          "role": "heading",
+          "name": "Error!",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "url": "https://parabank.parasoft.com/parabank/findtrans.htm",
+      "controls": [
+        {
+          "role": "link",
+          "name": "About Us"
+        },
+        {
+          "role": "link",
+          "name": "Services"
+        },
+        {
+          "role": "link",
+          "name": "Products"
+        },
+        {
+          "role": "link",
+          "name": "Locations"
+        },
+        {
+          "role": "link",
+          "name": "Admin Page"
+        },
+        {
+          "role": "link",
+          "name": "home"
+        },
+        {
+          "role": "link",
+          "name": "about"
+        },
+        {
+          "role": "link",
+          "name": "contact"
+        },
+        {
+          "role": "link",
+          "name": "Open New Account"
+        },
+        {
+          "role": "link",
+          "name": "Accounts Overview"
+        },
+        {
+          "role": "link",
+          "name": "Transfer Funds"
+        },
+        {
+          "role": "link",
+          "name": "Bill Pay"
+        },
+        {
+          "role": "link",
+          "name": "Find Transactions"
+        },
+        {
+          "role": "link",
+          "name": "Update Contact Info"
+        },
+        {
+          "role": "link",
+          "name": "Request Loan"
+        },
+        {
+          "role": "link",
+          "name": "Log Out"
+        },
+        {
+          "role": "link",
+          "name": "Site Map"
+        },
+        {
+          "role": "link",
+          "name": "Contact Us"
+        },
+        {
+          "role": "link",
+          "name": "www.parasoft.com"
+        },
+        {
+          "role": "button",
+          "name": "FIND TRANSACTIONS",
+          "testId": "findById",
+          "testAttr": "id"
+        },
+        {
+          "role": "button",
+          "name": "FIND TRANSACTIONS",
+          "testId": "findByDate",
+          "testAttr": "id"
+        },
+        {
+          "role": "button",
+          "name": "FIND TRANSACTIONS",
+          "testId": "findByDateRange",
+          "testAttr": "id"
+        },
+        {
+          "role": "button",
+          "name": "FIND TRANSACTIONS",
+          "testId": "findByAmount",
+          "testAttr": "id"
+        },
+        {
+          "role": "textbox",
+          "name": "Find by Transaction ID",
+          "testId": "transactionId",
+          "testAttr": "id"
+        },
+        {
+          "role": "textbox",
+          "name": "Find by Date",
+          "testId": "transactionDate",
+          "testAttr": "id"
+        },
+        {
+          "role": "textbox",
+          "name": "Find by Date Range",
+          "testId": "fromDate",
+          "testAttr": "id"
+        },
+        {
+          "role": "textbox",
+          "name": "Find by Date Range",
+          "testId": "toDate",
+          "testAttr": "id"
+        },
+        {
+          "role": "textbox",
+          "name": "Find by Amount",
+          "testId": "amount",
+          "testAttr": "id"
+        },
+        {
+          "role": "combobox",
+          "name": "14343 14121",
+          "testId": "accountId",
+          "testAttr": "id"
+        },
+        {
+          "role": "heading",
+          "name": "Account Services"
+        },
+        {
+          "role": "heading",
+          "name": "Find Transactions"
+        },
+        {
+          "role": "heading",
+          "name": "Transaction Results",
+          "hidden": true
+        },
+        {
+          "role": "heading",
+          "name": "Error!",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "url": "https://parabank.parasoft.com/parabank/updateprofile.htm",
+      "controls": [
+        {
+          "role": "link",
+          "name": "About Us"
+        },
+        {
+          "role": "link",
+          "name": "Services"
+        },
+        {
+          "role": "link",
+          "name": "Products"
+        },
+        {
+          "role": "link",
+          "name": "Locations"
+        },
+        {
+          "role": "link",
+          "name": "Admin Page"
+        },
+        {
+          "role": "link",
+          "name": "home"
+        },
+        {
+          "role": "link",
+          "name": "about"
+        },
+        {
+          "role": "link",
+          "name": "contact"
+        },
+        {
+          "role": "link",
+          "name": "Open New Account"
+        },
+        {
+          "role": "link",
+          "name": "Accounts Overview"
+        },
+        {
+          "role": "link",
+          "name": "Transfer Funds"
+        },
+        {
+          "role": "link",
+          "name": "Bill Pay"
+        },
+        {
+          "role": "link",
+          "name": "Find Transactions"
+        },
+        {
+          "role": "link",
+          "name": "Update Contact Info"
+        },
+        {
+          "role": "link",
+          "name": "Request Loan"
+        },
+        {
+          "role": "link",
+          "name": "Log Out"
+        },
+        {
+          "role": "link",
+          "name": "Site Map"
+        },
+        {
+          "role": "link",
+          "name": "Contact Us"
+        },
+        {
+          "role": "link",
+          "name": "www.parasoft.com"
+        },
+        {
+          "role": "button",
+          "name": "Update Profile"
+        },
+        {
+          "role": "textbox",
+          "name": "First Name",
+          "testId": "customer.firstName",
+          "testAttr": "id"
+        },
+        {
+          "role": "textbox",
+          "name": "Last Name",
+          "testId": "customer.lastName",
+          "testAttr": "id"
+        },
+        {
+          "role": "textbox",
+          "name": "Address",
+          "testId": "customer.address.street",
+          "testAttr": "id"
+        },
+        {
+          "role": "textbox",
+          "name": "City",
+          "testId": "customer.address.city",
+          "testAttr": "id"
+        },
+        {
+          "role": "textbox",
+          "name": "State",
+          "testId": "customer.address.state",
+          "testAttr": "id"
+        },
+        {
+          "role": "textbox",
+          "name": "Zip Code",
+          "testId": "customer.address.zipCode",
+          "testAttr": "id"
+        },
+        {
+          "role": "textbox",
+          "name": "Phone #",
+          "testId": "customer.phoneNumber",
+          "testAttr": "id"
+        },
+        {
+          "role": "heading",
+          "name": "Account Services"
+        },
+        {
+          "role": "heading",
+          "name": "Update Profile"
+        },
+        {
+          "role": "heading",
+          "name": "Profile Updated",
+          "hidden": true
+        },
+        {
+          "role": "heading",
+          "name": "Error!",
+          "hidden": true
+        }
+      ]
+    }
+  ]
+}

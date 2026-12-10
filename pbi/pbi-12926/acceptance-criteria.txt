@@ -1,0 +1,10 @@
+Level 1. Clicking the Log In button opens /overview.htm and shows the heading Accounts Overview.
+Level 2. Clicking the Open New Account link opens /openaccount.htm and shows the heading Open New Account.
+Level 3. Clicking the Open New Account button shows the heading Account Opened!
+Level 4. Clicking the Bill Pay link opens /billpay.htm and shows the heading Bill Payment Service.
+Level 5. Clicking the Send Payment button shows the heading Bill Payment Complete.
+Level 6. Clicking the Find Transactions link opens /findtrans.htm and shows the heading Find Transactions.
+Level 7. Clicking the FIND TRANSACTIONS button shows the heading Transaction Results.
+Level 8. Clicking the Update Contact Info link opens /updateprofile.htm and shows the heading Update Profile.
+Level 9. Clicking the Update Profile button shows the heading Profile Updated.
+Level 10. Clicking the Log Out link returns to /index.htm and shows the heading Customer Login.

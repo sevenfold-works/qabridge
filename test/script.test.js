@@ -69,6 +69,90 @@ test("a named link on a page without .html is asserted by role when it has no te
   assert.match(result.sections[1].lines.join("\n"), /Testing documentation/);
 });
 
+test("a bank page can be filled by field name, chosen from a list, and checked after the click", () => {
+  const result = actionsFromWalk({
+    steps: [
+      "Enter qb12926a in Username [username].",
+      "Enter bridge12926 in Password [password].",
+      "Click the Log In button.",
+      "Click the Open New Account link.",
+      "Choose SAVINGS [type].",
+      "Click the Open New Account button.",
+    ],
+    screens: {
+      screens: [
+        {
+          url: "https://parabank.parasoft.com/parabank/index.htm",
+          controls: [
+            { role: "textbox", name: "Username", testId: "username", testAttr: "name" },
+            { role: "textbox", name: "Password", testId: "password", testAttr: "name" },
+            { role: "button", name: "Log In" },
+            { role: "heading", name: "Customer Login" },
+          ],
+        },
+        {
+          url: "https://parabank.parasoft.com/parabank/overview.htm",
+          controls: [
+            { role: "link", name: "Open New Account" },
+            { role: "heading", name: "Accounts Overview" },
+          ],
+        },
+        {
+          url: "https://parabank.parasoft.com/parabank/openaccount.htm",
+          controls: [
+            { role: "heading", name: "Open New Account" },
+            { role: "combobox", name: "CHECKING", testId: "type", testAttr: "id" },
+            { role: "button", name: "Open New Account" },
+            { role: "heading", name: "Account Opened!", hidden: true },
+          ],
+        },
+      ],
+    },
+    expected: [
+      "Clicking the Log In button opens /overview.htm and shows the heading Accounts Overview.",
+      "Clicking the Open New Account link opens /openaccount.htm and shows the heading Open New Account.",
+      "Clicking the Open New Account button shows the heading Account Opened!",
+    ],
+  });
+  const script = result.lines.join("\n");
+  assert.match(script, /\[name="username"\]/);
+  assert.match(script, /fill\('qb12926a'\)/);
+  assert.match(script, /getByRole\('button', \{ name: 'Log In', exact: true \}\)/);
+  assert.match(script, /toHaveURL\(\/\\\/overview\\.htm\/\)/);
+  assert.match(script, /heading', \{ name: 'Accounts Overview' \}/);
+  assert.match(script, /selectOption\(\{ label: 'SAVINGS' \}\)/);
+  assert.match(script, /heading', \{ name: 'Account Opened!' \}/);
+  assert.equal(result.gaps.length, 0);
+});
+
+test("a Fiori search box is filled by its name and a prefixed id is matched from the end", () => {
+  const result = actionsFromWalk({
+    steps: [
+      "Enter shoes in the Search field.",
+      "Click the Save button [saveBtn].",
+      "Click the Dark mode switch.",
+    ],
+    screens: {
+      screens: [
+        {
+          url: "https://fiori.example/app.html",
+          controls: [
+            { role: "searchbox", name: "Search" },
+            { role: "button", name: "Save", testId: "saveBtn", testAttr: "id-suffix" },
+            { role: "switch", name: "Dark mode" },
+          ],
+        },
+      ],
+    },
+    expected: ["The search page shows the heading Products."],
+  });
+  const script = result.lines.join("\n");
+  assert.match(script, /getByRole\('searchbox', \{ name: 'Search', exact: true \}\)\.fill\('shoes'\)/);
+  assert.match(script, /\[id\$="--saveBtn"\]/);
+  assert.match(script, /getByRole\('switch', \{ name: 'Dark mode', exact: true \}\)\.click\(\)/);
+  assert.equal(result.gaps.length, 0);
+});
+
 test("an expected sentence sits above the lines that carry it out", () => {
   const result = actionsFromWalk({
     steps: [

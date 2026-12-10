@@ -43,12 +43,20 @@ Replace `123` with your PBI number. One run does the next missing step. When it 
 1. **Collect controls.** The command lists the screens named in the acceptance criteria. A browser opens. Open each screen, wait about a second after it looks ready, then close the browser. This saves buttons, links, fields, and headings, including the test id when the page has one. Two buttons with the same name stay separate when their test ids differ. This visit finds locators. It does not record the test, and it does not keep what you type. Scroll only if more of the page loads. Open a closed menu if you need what is inside it. A screenshot is not needed on this visit.
 2. **Handoff.** The next run writes `handoff.md`. That file already includes the control list. Give Copilot that file only. Do not also attach `screens.json`, a trace, a video, or a screenshot. A name in square brackets, such as `[login-button]`, is the test id.
 3. **Reply.** Save Copilot's answer in the same folder as `copilot-reply.json`. The command does not write this file. Name each control with the test id from the handoff, as in `Click Login [login-button]`. Put a real value in a type step, such as `Enter secret_sauce in Password [password]`. "A valid username" is not a value the command will type. An expected result must be a sentence from the description or the acceptance criteria (`"source": "pbi"`), or a sentence you wrote yourself (`"source": "person"`). Do not use words you only saw on the screen.
-4. **Case and test.** The next run writes `case.md` and `123.spec.ts`. Read `case.md`. That is the manual case. The test is written from your reply and the collected test ids. Each expected sentence sits above the lines that carry it out. A page address that ends in `.html` is checked. A heading named in that sentence is checked when it was collected. If a typed value or a control is missing, `case.md` lists the gap.
+4. **Case and test.** The next run writes `case.md` and `123.spec.ts`. Read `case.md`. That is the manual case. The test is written from your reply and the collected test ids. Each expected sentence sits above the lines that carry it out. A page address that ends in `.html` or `.htm` is checked. A heading named in that sentence is checked when it was collected. If a typed value or a control is missing, `case.md` lists the gap.
 5. **Run.** The next run runs the test and writes `result.txt`.
 
 After `result.txt` exists, another run says the folder is complete.
 
 If Copilot did not keep an expected result from the PBI, you get `case.md` and no test. Fix the reply, save it again, and run the command again.
+
+### Fiori
+
+A Fiori screen is collected the same way. Buttons, fields, switches, tabs, and search boxes are kept when the page gives them a name. That name can come from `aria-label`, `aria-labelledby`, or a `<label for>`. After the address changes, the visit waits until the busy spinner is gone, then saves the controls. It stops waiting after about 15 seconds.
+
+An id the page made up, such as `__button0`, is not used. An id you set in the view is used. When UI5 prefixes it, as in `__xmlview1--saveBtn`, the test looks for the `saveBtn` ending.
+
+Open a dialog, a popover, or a value help before you close the browser. Controls that are not on the screen yet are not saved. A smart table or a custom control that is not a button, a field, a switch, or a tab can still be missed. Add that one control to `screens.json` by hand, then run the command again so the handoff includes it.
 
 ### Go back
 
