@@ -198,6 +198,12 @@ export function actionsFromWalk({ steps, screens, expected, checks }) {
   const { pages, byId } = indexControls(screens);
   const annotated = [];
   const gaps = [];
+  const issues = [];
+  const observations = [];
+  function issue(number, message, detail = "") {
+    issues.push({ number, message });
+    gaps.push(`Step ${number}: ${message}${detail}`);
+  }
   const asserted = new Set();
   const notes = expected || [];
   const expectedText = notes.join("\n");
@@ -225,7 +231,7 @@ export function actionsFromWalk({ steps, screens, expected, checks }) {
   }
 
   function pushVisible(control) {
-    if (!control?.name || control.name.length < 8 || control.role !== "heading") return;
+    if (!control?.name || control.role !== "heading") return;
     const key = `${control.role}\n${control.name}`;
     if (seenVisible.has(key)) return;
     const line = visibleLine(control);
@@ -237,6 +243,8 @@ export function actionsFromWalk({ steps, screens, expected, checks }) {
   function relatedText(step, control) {
     return notes.filter((note) => {
       if (!note.includes(control.name)) return false;
+      // A later action in the same sentence may cause the navigation.
+      if (/\band then\b/i.test(note.slice(note.indexOf(control.name) + control.name.length))) return false;
       if (/\blink\b/i.test(step) && !/\blink\b/i.test(note)) return false;
       if (/\bbutton\b/i.test(step) && !/\bbutton\b/i.test(note)) return false;
       return true;
@@ -261,109 +269,70 @@ export function actionsFromWalk({ steps, screens, expected, checks }) {
     }
   }
 
-  function clickedControl(step) {
-    const text = String(step);
-    const hits = [];
-    for (const page of pages) {
-      for (const control of page.controls || []) {
-        if (!control.name || control.name.length < 3) continue;
-        if (!["button", "link", "switch", "tab"].includes(control.role)) continue;
-        if (!text.toLowerCase().includes(control.name.toLowerCase())) continue;
-        hits.push({ ...control, url: page.url });
-      }
-    }
-    if (!hits.length) return null;
-    const longest = Math.max(...hits.map((item) => item.name.length));
-    let pool = hits.filter((item) => item.name.length === longest);
-    if (/\blink\b/i.test(text)) pool = pool.filter((item) => item.role === "link");
-    else if (/\bbutton\b/i.test(text)) pool = pool.filter((item) => item.role === "button");
-    else if (/\bswitch\b/i.test(text)) pool = pool.filter((item) => item.role === "switch");
-    else if (/\btab\b/i.test(text)) pool = pool.filter((item) => item.role === "tab");
-    const unique = [];
-    const seen = new Set();
-    for (const item of pool) {
-      const key = `${item.role}\n${item.name.toLowerCase()}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      unique.push(item);
-    }
-    return unique.length === 1 ? unique[0] : null;
+  const controls = pages.flatMap((page) => page.controls || []);
+  function namedControls(text, click) {
+    const role = click && text.match(/\b(link|button|switch|tab)\.?$/i)?.[1];
+    const roles = click ? ["button", "link", "switch", "tab"] : ["textbox", "searchbox"];
+    const target = text.replace(/^.*?\bclick\s+(?:on\s+)?/, "").replace(/\.$/, "");
+    const label = target.replace(/^the\s+/, "").replace(/\s+(?:link|button|switch|tab|field|textbox|searchbox)$/, "");
+    return controls.filter((item) => roles.includes(item.role) &&
+      (item.name.toLowerCase() === target || ((!role || item.role === role) && item.name.toLowerCase() === label)));
   }
 
-  function filledControl(step) {
-    const text = String(step);
-    const hits = [];
-    for (const page of pages) {
-      for (const control of page.controls || []) {
-        if (!control.name || control.name.length < 3) continue;
-        if (control.role !== "textbox" && control.role !== "searchbox") continue;
-        if (!text.toLowerCase().includes(control.name.toLowerCase())) continue;
-        hits.push({ ...control, url: page.url });
-      }
-    }
-    if (!hits.length) return null;
-    const longest = Math.max(...hits.map((item) => item.name.length));
-    const pool = hits.filter((item) => item.name.length === longest);
-    const unique = [];
-    const seen = new Set();
-    for (const item of pool) {
-      const key = `${item.role}\n${item.name.toLowerCase()}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      unique.push(item);
-    }
-    return unique.length === 1 ? unique[0] : null;
-  }
-
-  for (const step of steps || []) {
+  for (const [index, step] of (steps || []).entries()) {
+    const number = index + 1;
     const ids = controlIds(step);
-    const click = /\bclick\b/i.test(step);
-    if (ids.length === 0) {
-      const value = typedValue(step);
-      if (!click && !value) continue;
-      const control = click ? clickedControl(step) : filledControl(step);
-      if (!control) {
-        gaps.push(click ? `No collected button or link matched: ${step}` : `No collected field matched: ${step}`);
-        continue;
-      }
-      const target = actionTarget(control);
-      if (!target) continue;
-      if (click) {
-        const homes = pages.filter((page) => (page.controls || []).some((item) => item.role === control.role && item.name === control.name));
-        if (homes.length === 1) assertPath(pagePath(homes[0].url));
-        annotated.push({ line: `await ${target}.click();`, kind: "action", step });
-        assertAfterClick(step, control);
-      } else {
-        annotated.push({ line: `await ${target}.fill(${jsString(value)});`, kind: "action", step });
-      }
+    if (index === 0 && firstUrl && /^open\s+/i.test(step) &&
+        step.replace(/^open\s+/i, "").replace(/\.$/, "") === firstUrl) continue;
+    if (/^(?:on .+?,\s*)?(?:look for|verify|check)\b/i.test(step)) {
+      observations.push({ number, step });
       continue;
     }
+    const [id] = ids;
+    const text = step.replace(/\[[^\]]+\]/g, "").trim().toLowerCase();
+    const click = /^(?:on .+?,\s*)?click\b/.test(text);
     const value = typedValue(step);
     const chosen = chosenValue(step);
-    for (const testId of ids) {
-      const matches = byId.get(testId);
-      if (!matches?.length) {
-        gaps.push(`The control [${testId}] was not in the locator walk.`);
-        continue;
-      }
-      const named = matches.filter((item) => item.name && step.toLowerCase().includes(item.name.toLowerCase()));
-      const match = named.length === 1 ? named[0] : matches[0];
-      const urls = [...new Set(matches.map((item) => item.url))];
-      if (click) {
-        if (urls.length === 1) assertPath(pagePath(urls[0]));
-        annotated.push({ line: `await ${actionTarget(match)}.click();`, kind: "action", step });
-        assertAfterClick(step, match);
-        continue;
-      }
-      if (chosen && ids.length === 1 && match.role === "combobox") {
-        annotated.push({ line: `await ${actionTarget(match)}.selectOption({ label: ${jsString(chosen)} });`, kind: "action", step });
-        continue;
-      }
-      if (value && ids.length === 1) {
-        annotated.push({ line: `await ${actionTarget(match)}.fill(${jsString(value)});`, kind: "action", step });
-        continue;
-      }
-      gaps.push(`No typed value was given for [${testId}].`);
+    if (ids.length > 1 || [click, value, chosen].filter(Boolean).length > 1 ||
+        /\b(?:and|then)\s+(?:click|enter|fill|choose|select)\b/.test(text)) {
+      issue(number, "Split this into one action per step.");
+      continue;
+    }
+    if (id && !byId.has(id)) {
+      issue(number, "Control id not collected. Check screens.json or collect again.", ` [${id}]`);
+      continue;
+    }
+    if (!click && !value && !chosen) {
+      issue(number, "Use Click, Enter <value> in <field>, or Choose <value> [id]. See handoff.md.");
+      continue;
+    }
+    const targetText = value ? text.replace(/^.*?\bin\s+/, "") : text;
+    const matches = id ? byId.get(id) : namedControls(targetText, click);
+    if (!matches.length) {
+      issue(number, "No matching control. Copy its name and [id] from handoff.md or collect it again.");
+      continue;
+    }
+    const named = matches.filter((item) => item.name && targetText.includes(item.name.toLowerCase()));
+    const candidates = named.length ? named : matches;
+    if (new Set(candidates.map(actionTarget)).size !== 1) {
+      issue(number, "More than one control matches. Include its exact name and [id].");
+      continue;
+    }
+    const match = candidates[0];
+    const target = actionTarget(match);
+    if (click) {
+      const homes = id ? [...new Set(matches.map((item) => item.url))]
+        : pages.filter((page) => page.controls?.some((item) =>
+          item.role === match.role && item.name === match.name)).map((page) => page.url);
+      if (homes.length === 1) assertPath(pagePath(homes[0]));
+      annotated.push({ line: `await ${target}.click();`, kind: "action", step });
+      assertAfterClick(step, match);
+    } else if (chosen && match.role === "combobox") {
+      annotated.push({ line: `await ${target}.selectOption({ label: ${jsString(chosen)} });`, kind: "action", step });
+    } else if (value && ["textbox", "searchbox"].includes(match.role)) {
+      annotated.push({ line: `await ${target}.fill(${jsString(value)});`, kind: "action", step });
+    } else {
+      issue(number, "Use Enter for a text field or Choose for a native dropdown.");
     }
   }
 
@@ -380,7 +349,8 @@ export function actionsFromWalk({ steps, screens, expected, checks }) {
     ? pages.find((page) => page.url.includes(lastPath))
     : pages.find((page) => page.url === firstUrl);
   for (const control of finalPage?.controls || []) {
-    if (!control.name || control.name.length < 8) continue;
+    if (!control.name) continue;
+    if (control.name.length < 8 && !expectedText.includes(`${control.role} ${control.name}`)) continue;
     if (!expectedText.includes(control.name)) continue;
     const line = visibleLine(control);
     if (!line) continue;
@@ -390,6 +360,16 @@ export function actionsFromWalk({ steps, screens, expected, checks }) {
     annotated.push({ line, kind: "visible", name: control.name });
   }
 
-  const kept = annotated.filter((item) => item.line.startsWith("await "));
-  return { lines: kept.map((item) => item.line), gaps, sections: groupLines(kept, notes, checks) };
+  const assertions = annotated.filter((item) => item.kind === "url" || item.kind === "visible");
+  for (const { number, step } of observations) {
+    if (!assertions.some((item) => step.includes(item.name || item.path))) {
+      issue(number, "No matching automated check. Check the expected results and collected controls.");
+    }
+  }
+  return {
+    lines: annotated.map((item) => item.line), gaps, sections: groupLines(annotated, notes, checks),
+    issues, hasStart: Boolean(firstUrl),
+    actions: annotated.filter((item) => item.kind === "action").length,
+    assertions: assertions.length,
+  };
 }

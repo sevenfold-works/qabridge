@@ -6,12 +6,14 @@ import { stdin, stdout } from "node:process";
 import { pathToFileURL } from "node:url";
 import { pullWorkItem, pushResult } from "./ado.js";
 import { buildCase, ReplyError } from "./case.js";
+import { checkFolder, reportGeneration } from "./check.js";
 import { inspect } from "./folder.js";
 import { writeHandoff } from "./handoff.js";
 import { backChoices, menuText, parseMenuAnswer, rewind } from "./menu.js";
 import { parsePbiNumber, pbiPath } from "./paths.js";
 import { record } from "./record.js";
 import { saveRun } from "./run.js";
+import { ScreenError } from "./screens.js";
 
 function parseArgs(args) {
   const positionals = [];
@@ -57,7 +59,16 @@ export async function main(argv, io = {}) {
   const fetchImpl = io.fetch || globalThis.fetch;
   const spawnImpl = io.spawn || spawn;
   const stdout = io.stdout || process.stdout;
-  const { number, pull, push, menu, screenshot } = parseArgs(argv.slice(2));
+  const args = argv.slice(2);
+  if (args.includes("--check")) {
+    const number = args.find((arg) => parsePbiNumber(arg));
+    if (!number || args.length !== 2) {
+      log("Usage: qabridge <pbi-number> --check (use this option alone)");
+      return 1;
+    }
+    return checkFolder(pbiPath(number, io.cwd), log);
+  }
+  const { number, pull, push, menu, screenshot } = parseArgs(args);
   const pbiNumber = parsePbiNumber(number);
   if (!pbiNumber) {
     log("Usage: qabridge <pbi-number>");
@@ -131,21 +142,19 @@ async function perform(folder, step, { log, env, spawnImpl, stdout, collect, scr
     const result = await record(folder, { collect, env, log });
     return result.ok ? 0 : 1;
   }
-  if (step.action === "write-handoff") {
-    writeHandoff(folder, secrets(env));
-    log("Handoff written. Save the Copilot reply as copilot-reply.json, then run the command again.");
-    return 0;
-  }
-  if (step.action === "build") {
+  if (step.action === "write-handoff" || step.action === "build") {
     try {
+      if (step.action === "write-handoff") {
+        writeHandoff(folder, secrets(env));
+        log("Handoff written. Save the Copilot reply as copilot-reply.json, then run the command again.");
+        return 0;
+      }
       const result = buildCase(folder, secrets(env));
-      const failed = result.reason === "no-actions"
-        ? "Case written. No test, because the reply did not use a collected control."
-        : "Case written. No test, because no expected result survived.";
-      log(result.wroteTest ? "Case and test written." : failed);
+      reportGeneration(result.summary, log);
+      log(result.wroteTest ? "Case and test written." : `Case written. No test. ${result.problem} See Gaps in case.md.`);
       return result.wroteTest ? 0 : 1;
     } catch (error) {
-      if (error instanceof ReplyError) {
+      if (error instanceof ReplyError || error instanceof ScreenError) {
         log(error.message);
         return 1;
       }

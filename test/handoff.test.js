@@ -50,6 +50,11 @@ test("a screen list is the handoff and the click script is left out", () => {
   const handoff = fs.readFileSync(path.join(folder, "handoff.md"), "utf8");
   assert.match(handoff, /not a test script/);
   assert.match(handoff, /button: Checkout/);
+  assert.match(handoff, /one action per string/i);
+  assert.match(handoff, /Click the Add Scenario button \[add-scenario\]/);
+  assert.match(handoff, /Enter North in Region \[region\]/);
+  assert.match(handoff, /Choose Standard \[plan\]/);
+  assert.match(handoff, /only one JSON object/i);
   assert.doesNotMatch(handoff, /toHaveText/);
   assert.doesNotMatch(handoff, /Click script/);
 });

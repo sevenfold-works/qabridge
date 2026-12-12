@@ -14,7 +14,7 @@ Use the same PBI number every time. `123` is the sample. Your folder will be `pb
 
 ### Once, on your machine
 
-From this project folder:
+Install Node.js 20 or newer. From this project folder:
 
 ```bash
 npm install
@@ -22,6 +22,24 @@ npx playwright install chromium
 ```
 
 On macOS 12, install Chromium only. Do not install a newer Playwright than this project already has.
+
+### Check a Windows PC before testing an application
+
+Use the project folder in Command Prompt or a terminal. No coding assistant or Azure connection is needed for these checks.
+
+```bash
+npm run test:local
+node src/cli.js 12926 --check
+node src/cli.js 9000 --check
+```
+
+1. `test:local` starts a temporary example on this PC, collects controls in Chromium, uses a fixed reply and runs the generated test. It types **North**, clicks **Save** and checks **Saved**. If this fails, note the stage that stopped. It does not use a customer app or test corporate sign-in.
+2. `12926 --check` rebuilds the supplied ParaBank sample in memory. Expect 30 actions, 22 automated checks and 0 unresolved steps. It does **not** visit ParaBank. Running the real sample again opens a demo account and pays a demo bill.
+3. Replace `9000` with your own PBI number. `--check` works even with `result.txt`. It reports counts, step numbers and whether the saved test matches a fresh build. It does not change files, open the browser or print the steps, addresses or typed values.
+
+If the first two work but the third reports gaps, compare those step numbers with `handoff.md`. A missing control calls for another visit. A broad step like “Add a scenario and save it” needs individual clicks and entries. If the saved test differs, review it before using `--menu`; going back removes later files. If all three work but the app test fails, look at the first Playwright error. A successful local check does not confirm access to your app.
+
+Use approved synthetic test data. Keep company files, real credentials and sign-in links out of shared examples. Review the handoff before giving it to an approved Copilot.
 
 ### What you start with
 
@@ -40,7 +58,7 @@ node src/cli.js 123
 
 Replace `123` with your PBI number. One run does the next missing step. When it finishes, run it again.
 
-1. **Collect controls.** The command lists the screens named in the acceptance criteria. A browser opens. Open each screen, wait about a second after it looks ready, then close the browser. This saves buttons, links, fields, and headings, including the test id when the page has one. Two buttons with the same name stay separate when their test ids differ. This visit finds locators. It does not record the test, and it does not keep what you type. Scroll only if more of the page loads. Open a closed menu if you need what is inside it. A screenshot is not needed on this visit.
+1. **Collect controls.** The command lists the screens named in the acceptance criteria. A browser opens. After each address change, wait for the terminal to report the number of controls before moving on or closing the browser. The visit collects buttons, links, fields and headings, including test ids. It does not record a test. Controls that appear without an address change can be missed. Review the handoff.
 2. **Handoff.** The next run writes `handoff.md`. That file already includes the control list. Give Copilot that file only. Do not also attach `screens.json`, a trace, a video, or a screenshot. A name in square brackets, such as `[login-button]`, is the test id.
 3. **Reply.** Save Copilot's answer in the same folder as `copilot-reply.json`. The command does not write this file. Name each control with the test id from the handoff, as in `Click Login [login-button]`. Put a real value in a type step, such as `Enter secret_sauce in Password [password]`. "A valid username" is not a value the command will type. An expected result must be a sentence from the description or the acceptance criteria (`"source": "pbi"`), or a sentence you wrote yourself (`"source": "person"`). Do not use words you only saw on the screen.
 4. **Case and test.** The next run writes `case.md` and `123.spec.ts`. Read `case.md`. That is the manual case. The test is written from your reply and the collected test ids. Each expected sentence sits above the lines that carry it out. A page address that ends in `.html` or `.htm` is checked. A heading named in that sentence is checked when it was collected. If a typed value or a control is missing, `case.md` lists the gap.
@@ -48,15 +66,15 @@ Replace `123` with your PBI number. One run does the next missing step. When it 
 
 After `result.txt` exists, another run says the folder is complete.
 
-If Copilot did not keep an expected result from the PBI, you get `case.md` and no test. Fix the reply, save it again, and run the command again.
+For a new visit, you get `case.md` but no test if a step cannot be matched, no expected result survives or nothing can be checked automatically. Read **Gaps**, correct the inputs and run again. A page that only needs a visibility check can have an empty `steps` list. A test that only opens a page cannot be run by this command.
 
 ### Fiori
 
 A Fiori screen is collected the same way. Buttons, fields, switches, tabs, and search boxes are kept when the page gives them a name. That name can come from `aria-label`, `aria-labelledby`, or a `<label for>`. After the address changes, the visit waits until the busy spinner is gone, then saves the controls. It stops waiting after about 15 seconds.
 
-An id the page made up, such as `__button0`, is not used. An id you set in the view is used. When UI5 prefixes it, as in `__xmlview1--saveBtn`, the test looks for the `saveBtn` ending.
+The visit keeps long ids in full and skips generated ids such as `__button0` and row ids containing `__clone`. For `__xmlview1--saveBtn`, the test looks for the `--saveBtn` ending. Collect again if an older visit cut off the id.
 
-Open a dialog, a popover, or a value help before you close the browser. Controls that are not on the screen yet are not saved. A smart table or a custom control that is not a button, a field, a switch, or a tab can still be missed. Add that one control to `screens.json` by hand, then run the command again so the handoff includes it.
+The visit takes a snapshot after navigation. A dialog or popover opened later at the same address may be missing. `Choose` works for native dropdowns only. Smart tables and repeated row actions may require manual testing.
 
 ### Go back
 
@@ -125,9 +143,9 @@ node src/cli.js 123 --screenshot
 
 ## What the command does
 
-- **Collect controls.** It lists the screens named in the acceptance criteria, then opens a browser. You open each screen and wait about a second. It saves the role, name, and test id of each visible link, button, field, and heading. Two controls with the same name stay separate when their test ids differ. It does not record a click script, and it does not keep what you type.
+- **Collect controls.** Wait for the terminal's control count after each address change. Two controls with the same name stay separate when their test ids differ.
 - **One handoff.** The next run writes `handoff.md`. That file has the PBI text and the control list. Square brackets are test ids. Give Copilot that file only.
-- **A test from the reply.** After you save `copilot-reply.json`, the next run writes `case.md` and the Playwright test. A step that names a collected test id becomes a click or a fill. A concrete value, such as `secret_sauce`, is typed. A vague value, such as "a valid username", is left as a gap in the case. Each expected sentence sits above the lines that carry it out. A page address that ends in `.html` is checked. A heading named in that sentence is checked when it was collected.
+- **A test from the reply.** The handoff shows Copilot how to write one action per step. A vague value such as “a valid username” leaves a gap. The generator can check `.html` and `.htm` addresses and named controls from the expected results. Review the automated checks; comments alone do not check anything.
 - **The later run is the evidence.** A green result means that generated test finished. It does not prove the business rule. A sentence with no matching line can stay a comment, and the run can still pass.
 
 ## Folder files

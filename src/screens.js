@@ -1,3 +1,23 @@
+export class ScreenError extends Error {
+  constructor() {
+    super("Check screens.json. It must be UTF-8 JSON with a screens list, a URL and a controls list for each screen.");
+  }
+}
+
+export function parseScreens(text) {
+  let data;
+  try {
+    data = JSON.parse(text.trim());
+  } catch {
+    throw new ScreenError();
+  }
+  if (!Array.isArray(data?.screens) || !data.screens.every((page) =>
+    typeof page?.url === "string" && Array.isArray(page.controls) &&
+    page.controls.every((item) => typeof item?.role === "string" && typeof item.name === "string")
+  )) throw new ScreenError();
+  return data;
+}
+
 export function screenList(description, acceptance) {
   const text = `${description || ""}\n${acceptance || ""}`;
   const found = [];

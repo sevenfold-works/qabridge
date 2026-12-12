@@ -93,6 +93,9 @@ test("a Fiori generated id is dropped and a view suffix is kept", () => {
   assert.equal(settleDomId("__xmlview1"), null);
   assert.deepEqual(settleDomId("__xmlview1--saveBtn"), { testId: "saveBtn", testAttr: "id-suffix" });
   assert.deepEqual(settleDomId("myComp---main--saveBtn"), { testId: "myComp---main--saveBtn", testAttr: "id" });
+  const prefix = "sales---" + "ListReport".repeat(12);
+  assert.deepEqual(settleDomId(`${prefix}--addEntry`), { testId: `${prefix}--addEntry`, testAttr: "id" });
+  assert.equal(settleDomId(`${prefix}--item-__clone39-imgNav`), null);
 });
 
 test("a visible Fiori busy spinner counts as busy and a hidden one does not", () => {

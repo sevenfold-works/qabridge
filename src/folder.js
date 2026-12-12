@@ -4,6 +4,7 @@ import { isBlank, stripHtml } from "./html.js";
 import { FILES, fieldPaths, specFileName } from "./paths.js";
 
 const BLOCKED = "Gap: no expected result survived";
+export const INCOMPLETE = "Gap: test not generated";
 
 export function readField(folder, base) {
   const { text, html } = fieldPaths(folder, base);
@@ -42,7 +43,7 @@ export function inspect(folder) {
   }
 
   if (nonEmpty(path.join(folder, FILES.result))) {
-    return { action: "complete", message: "Folder is complete." };
+    return { action: "complete", message: "Folder is complete. Found result.txt. No new run. Use --check to compare the current inputs with the saved test." };
   }
 
   const screens = path.join(folder, FILES.screens);
@@ -72,16 +73,18 @@ export function inspect(folder) {
   }
 
   if (!fs.existsSync(spec)) {
-    const replyTime = fs.statSync(reply).mtimeMs;
+    const inputTime = Math.max(...[reply, screens, clicks, ...Object.values(fieldPaths(folder, "description")),
+      ...Object.values(fieldPaths(folder, "acceptance-criteria"))]
+      .filter((file) => fs.existsSync(file)).map((file) => fs.statSync(file).mtimeMs));
     const caseTime = fs.statSync(caseFile).mtimeMs;
     const caseText = fs.readFileSync(caseFile, "utf8");
     const blocked = caseText.includes(BLOCKED);
-    const locatorWalk = caseText.includes("The locator walk is not a script.");
-    if ((blocked || locatorWalk) && replyTime <= caseTime) {
+    const locatorWalk = caseText.includes(INCOMPLETE) || caseText.includes("The locator walk is not a script.");
+    if ((blocked || locatorWalk) && inputTime <= caseTime) {
       return {
         action: "save-reply",
         message: locatorWalk
-          ? "Controls are in the handoff. The test script is not written from that list yet."
+          ? "No test yet. Read Gaps in case.md, correct the inputs and run again. Use --check for details."
           : `Next: save the Copilot reply as copilot-reply.json. ${BLOCKED}.`,
       };
     }

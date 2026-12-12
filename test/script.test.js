@@ -2,6 +2,41 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { actionsFromWalk } from "../src/script.js";
 
+test("a two-click cart instruction does not check its destination after the first click", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [
+      { url: "https://example.test/items.html", controls: [
+        { role: "button", name: "Add to cart", testId: "add" },
+        { role: "button", name: "Cart, full", testId: "cart" },
+      ] },
+      { url: "https://example.test/cart.html", controls: [{ role: "button", name: "Checkout" }] },
+    ] },
+    steps: ["Click Add to cart [add].", "Click the cart icon [cart].", "Click Checkout."],
+    expected: ["Clicking Add to cart and then the cart opens /cart.html."],
+  });
+  assert.deepEqual(result.issues, []);
+  assert.match(result.lines[2], /cart.*click/);
+  assert.match(result.lines[3], /toHaveURL.*cart/);
+  assert.match(result.lines[4], /Checkout.*click/);
+});
+
+test("ambiguous names and reused ids are gaps, not a guess at the first control", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [{ url: "https://example.test/", controls: [
+      { role: "button", name: "Edit", testId: "first" },
+      { role: "button", name: "Edit", testId: "second" },
+      { role: "button", name: "Open", testId: "row", testAttr: "name" },
+      { role: "button", name: "Open", testId: "row", testAttr: "id" },
+      { role: "button", name: "Go" },
+    ] }] },
+    steps: ["Click Edit.", "Click Open [row].", "Click the Go button.", "Click the Edit button [second]."],
+  });
+  assert.deepEqual(result.issues.map((issue) => issue.number), [1, 2]);
+  assert.equal(result.actions, 2);
+  assert.match(result.lines[1], /name: 'Go'/);
+  assert.match(result.lines[2], /second/);
+});
+
 test("a reply step uses a collected test id and skips a missing typed value", () => {
   const result = actionsFromWalk({
     steps: [

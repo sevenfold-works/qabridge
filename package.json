@@ -8,7 +8,8 @@
     "qabridge": "./src/cli.js"
   },
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test",
+    "test:local": "node scripts/test-local.js"
   },
   "engines": {
     "node": ">=20"

@@ -1,13 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
-import { BLOCKED, readField } from "./folder.js";
+import { BLOCKED, INCOMPLETE, readField } from "./folder.js";
 import { FILES, pbiId, specFileName } from "./paths.js";
+import { parseScreens } from "./screens.js";
 import { actionsFromWalk } from "./script.js";
 import { scrubScript } from "./scrub.js";
 
 export class ReplyError extends Error {
-  constructor() {
-    super("The reply is not the expected JSON.");
+  constructor(message = "Save copilot-reply.json as one UTF-8 JSON object without Markdown fences or other text.") {
+    super(message);
     this.name = "ReplyError";
   }
 }
@@ -37,11 +38,11 @@ function actionLines(script, secrets) {
     .filter((line) => line.startsWith("await page.") || line.startsWith("await page "));
 }
 
-export function buildCase(folder, secrets = []) {
+export function prepareCase(folder, secrets = []) {
   const replyPath = path.join(folder, FILES.reply);
   let reply;
   try {
-    reply = JSON.parse(fs.readFileSync(replyPath, "utf8"));
+    reply = JSON.parse(fs.readFileSync(replyPath, "utf8").trim());
   } catch {
     throw new ReplyError();
   }
@@ -66,30 +67,39 @@ export function buildCase(folder, secrets = []) {
   }
   const gaps = [...asList(reply.gaps).map((gap) => normalize(gap)).filter(Boolean), ...dropped];
   if (expected.length === 0) gaps.unshift(BLOCKED);
-  const steps = asList(reply.steps).map((step) => normalize(step)).filter(Boolean);
   const screenFile = path.join(folder, FILES.screens);
   const clickFile = path.join(folder, FILES.clicks);
-  const hasScreens = fs.existsSync(screenFile) && fs.readFileSync(screenFile, "utf8").trim() !== "";
+  const rawScreens = fs.existsSync(screenFile) ? fs.readFileSync(screenFile, "utf8").trim() : "";
+  if (rawScreens && (!Array.isArray(reply.steps) || reply.steps.some((step) => typeof step !== "string" || !step.trim()))) {
+    throw new ReplyError("In copilot-reply.json, steps must be a list of non-empty strings. Use [] for a page check with no actions.");
+  }
+  const steps = asList(reply.steps).map((step) => normalize(step)).filter(Boolean);
   let actions = [];
   let sections = null;
-  let fromWalk = false;
-  if (hasScreens) {
-    const built = actionsFromWalk({
-      steps,
-      screens: JSON.parse(fs.readFileSync(screenFile, "utf8")),
-      expected,
-      checks,
-    });
+  let summary = null;
+  let reason = "";
+  if (rawScreens) {
+    const screens = parseScreens(rawScreens);
+    const built = actionsFromWalk({ steps, screens, expected, checks });
     actions = built.lines;
     sections = built.sections;
-    fromWalk = true;
+    summary = {
+      screens: screens.screens.length,
+      controls: screens.screens.reduce((count, page) => count + page.controls.length, 0),
+      steps: steps.length, expected: expected.length, actions: built.actions,
+      assertions: built.assertions, issues: built.issues,
+    };
     gaps.push(...built.gaps);
-  }
-  if (!fromWalk) {
+    if (!built.hasStart) reason = "Collect a starting web address in screens.json.";
+    else if (built.issues.length) reason = "Correct the unresolved steps using the controls in handoff.md.";
+    else if (!built.assertions) reason = "No automated check matched. Check the PBI for an expected page address or a named heading or control.";
+  } else {
     const rawClicks = fs.existsSync(clickFile) ? fs.readFileSync(clickFile, "utf8") : "";
     actions = actionLines(rawClicks, secrets);
+    if (!actions.some((line) => !line.startsWith("await page.goto("))) reason = "Collect controls. Opening a page alone is not a test.";
   }
-  if (fromWalk && actions.length === 0) gaps.push("The locator walk is not a script.");
+  if (reason) gaps.push(`${INCOMPLETE}. ${reason}`);
+  if (!expected.length) reason = "No expected result survived. Use the exact PBI sentence or a written answer from the tester.";
   const title = normalize(reply.title) || `PBI ${id}`;
   const lines = [
     `# ${title}`,
@@ -117,13 +127,8 @@ export function buildCase(folder, secrets = []) {
     ...(gaps.length ? gaps.map((item) => `- ${item}`) : ["None."]),
     "",
   ];
-  fs.writeFileSync(path.join(folder, FILES.caseFile), lines.join("\n"));
-
-  const spec = path.join(folder, specFileName(folder));
-  if (expected.length === 0 || actions.length === 0) {
-    if (fs.existsSync(spec)) fs.unlinkSync(spec);
-    return { wroteTest: false, reason: expected.length === 0 ? "no-expected" : "no-actions", spec: null };
-  }
+  const caseText = lines.join("\n");
+  if (reason) return { caseText, summary, problem: reason, reason: expected.length ? "no-actions" : "no-expected" };
   const importLine = actions.some((line) => line.includes("expect("))
     ? "import { test, expect } from '@playwright/test';"
     : "import { test } from '@playwright/test';";
@@ -144,6 +149,17 @@ export function buildCase(folder, secrets = []) {
       throw new Error("Refusing to write a test that contains a token.");
     }
   }
+  return { caseText, testText, summary };
+}
+
+export function buildCase(folder, secrets = []) {
+  const { caseText, testText, summary, reason, problem } = prepareCase(folder, secrets);
+  fs.writeFileSync(path.join(folder, FILES.caseFile), caseText);
+  const spec = path.join(folder, specFileName(folder));
+  if (!testText) {
+    if (fs.existsSync(spec)) fs.unlinkSync(spec);
+    return { wroteTest: false, reason, problem, summary, spec: null };
+  }
   fs.writeFileSync(spec, testText);
-  return { wroteTest: true, spec };
+  return { wroteTest: true, spec, summary };
 }

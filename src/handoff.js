@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { readField } from "./folder.js";
 import { FILES } from "./paths.js";
-import { catalogText } from "./screens.js";
+import { catalogText, parseScreens } from "./screens.js";
 import { omitMediaNames, scrubScript } from "./scrub.js";
 
 const KNOWN = new Set([
@@ -37,8 +37,7 @@ export function writeHandoff(folder, secrets = []) {
   const screenRaw = fs.existsSync(screenFile) ? fs.readFileSync(screenFile, "utf8") : "";
   let catalog = "";
   if (screenRaw.trim()) {
-    const parsed = JSON.parse(screenRaw);
-    catalog = omitMediaNames(catalogText(parsed.screens || []), names);
+    catalog = omitMediaNames(catalogText(parseScreens(screenRaw).screens), names);
     for (const secret of secrets.filter((item) => item && item.length >= 4)) {
       catalog = catalog.split(secret).join("***");
     }
@@ -73,6 +72,19 @@ export function writeHandoff(folder, secrets = []) {
       "",
       catalog,
       "",
+      "## How to write steps",
+      "",
+      "Write one action per string, in order. The test opens the first address automatically.",
+      "Use the exact control name and copy its [id] when listed. Without an id, use a unique name and role.",
+      "These examples show the format only. Do not use their names, ids or values unless supplied above:",
+      '- "Click the Add Scenario button [add-scenario]."',
+      '- "Click the Reports link."',
+      '- "Enter North in Region [region]."',
+      '- "Choose Standard [plan]." (a native dropdown with an id)',
+      "Split menu paths and tasks like 'add and save' into separate clicks and entries.",
+      "Use only supplied test values. Never invent a control, a value, or a result. Put missing information in gaps.",
+      "Copy expected results from the PBI exactly. Use person only for a written answer from the tester.",
+      "",
     );
   } else if (script.trim()) {
     parts.push(
@@ -86,7 +98,7 @@ export function writeHandoff(folder, secrets = []) {
     );
   }
   parts.push(
-    "Save the reply as copilot-reply.json in this folder. The reply is JSON:",
+    "Return only one JSON object for copilot-reply.json. No Markdown fences or explanation. Use this shape:",
     "",
     "```json",
     JSON.stringify(

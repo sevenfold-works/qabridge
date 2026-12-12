@@ -9,6 +9,11 @@ const require = createRequire(import.meta.url);
 
 export const RESULT_LINE = "A test was run for this PBI. This does not prove the business rule.";
 
+// Playwright treats each file argument as a regex, even when passed directly to Node.
+export function specFilter(file) {
+  return `^${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`;
+}
+
 function waitForClose(child) {
   return new Promise((resolve) => {
     child.on("exit", (code, signal) => resolve({ code, signal }));
@@ -27,11 +32,17 @@ export async function saveRun(folder, { spawn, env, log, stdout, screenshot = fa
     log("Folder is complete.");
     return { ok: true, reason: "exists" };
   }
+  const source = fs.readFileSync(spec, "utf8");
+  const statements = source.split(/\r?\n/).filter((line) => /^\s*await\s/.test(line));
+  if (statements.length && statements.every((line) => /^\s*await page\.goto\(/.test(line))) {
+    log("This test only opens a page. No run recorded. Use --check and review the reply before rebuilding.");
+    return { ok: false, reason: "navigation-only" };
+  }
   let specToRun = spec;
   if (screenshot) {
     const runDir = path.join(folder, "runs", runStamp());
     fs.mkdirSync(runDir, { recursive: true });
-    fs.writeFileSync(path.join(runDir, "run.spec.ts"), instrumentSpec(fs.readFileSync(spec, "utf8"), runDir));
+    fs.writeFileSync(path.join(runDir, "run.spec.ts"), instrumentSpec(source, runDir));
     specToRun = path.join(runDir, "run.spec.ts");
     log(`Screenshots: runs/${path.basename(runDir)}`);
   }
@@ -42,7 +53,7 @@ export async function saveRun(folder, { spawn, env, log, stdout, screenshot = fa
     log("Playwright is not installed. Run npm install in this project.");
     return { ok: false, reason: "missing-playwright" };
   }
-  const child = spawn(process.execPath, [cli, "test", specToRun], {
+  const child = spawn(process.execPath, [cli, "test", specFilter(path.resolve(specToRun))], {
     cwd: folder,
     env: childEnv(env),
     stdio: ["ignore", "pipe", "pipe"],

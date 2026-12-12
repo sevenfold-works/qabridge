@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { saveRun } from "../src/run.js";
+import { saveRun, specFilter } from "../src/run.js";
 import { childProcess, readyTexts, tempFolder, write } from "../src/support.js";
 
 function withSpec(name = "run-pbi") {
@@ -116,11 +116,13 @@ test("screenshot writes one picture call per assertion in a new run folder", asy
       return childProcess({ code: 0 });
     },
   });
-  const text = fs.readFileSync(specArg, "utf8");
+  const runs = path.join(folder, "runs");
+  const snapshot = path.join(runs, fs.readdirSync(runs)[0], "run.spec.ts");
+  assert.match(snapshot, new RegExp(specArg));
+  const text = fs.readFileSync(snapshot, "utf8");
   assert.match(text, /01-toHaveURL\.png/);
   assert.match(text, /02-toBeVisible\.png/);
   assert.match(text, /try \{/);
-  assert.equal(path.basename(specArg), "run.spec.ts");
   assert.match(fs.readFileSync(path.join(folder, "result.txt"), "utf8"), /Result: passed/);
   assert.doesNotMatch(fs.readFileSync(path.join(folder, "shot.spec.ts"), "utf8"), /screenshot/);
 });
@@ -141,8 +143,27 @@ test("the runner starts Playwright with node so Windows can find it", async () =
   assert.equal(command, process.execPath);
   assert.equal(args[1], "test");
   assert.equal(path.basename(args[0]), "cli.js");
-  assert.equal(args.at(-1), path.join(folder, "win.spec.ts"));
+  assert.match(path.join(folder, "win.spec.ts"), new RegExp(args.at(-1)));
   assert.equal(args.includes("npx"), false);
+});
+
+test("Playwright matches only the requested Windows path, including spaces and punctuation", () => {
+  const file = String.raw`C:\Users\QA (Team)\OneDrive [test]\pbi-12926\12926.spec.ts`;
+  const pattern = new RegExp(specFilter(file));
+  assert.match(file, pattern);
+  assert.doesNotMatch(file + ".bak", pattern);
+  assert.doesNotMatch(file.replace(".spec", "-spec"), pattern);
+});
+
+test("a saved page-open-only spec cannot produce a pass, even in screenshot mode", async () => {
+  const folder = withSpec("old");
+  write(folder, "old.spec.ts", "// Expected: Something happens\r\n  await page.goto('https://example.test');\r\n");
+  for (const screenshot of [false, true]) {
+    const result = await saveRun(folder, { screenshot, log() {}, spawn: () => assert.fail("must not run") });
+    assert.equal(result.reason, "navigation-only");
+  }
+  assert.equal(fs.existsSync(path.join(folder, "result.txt")), false);
+  assert.equal(fs.existsSync(path.join(folder, "runs")), false);
 });
 
 test("runner output is passed through", async () => {

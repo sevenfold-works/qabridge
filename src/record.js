@@ -9,15 +9,15 @@ const ROLES = ["link", "button", "textbox", "searchbox", "checkbox", "radio", "c
 
 export function settleDomId(id) {
   const text = String(id || "").trim();
-  if (!text) return null;
+  if (!text || text.includes("__clone")) return null;
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text)) return null;
   if (text.startsWith("__") && !text.includes("--")) return null;
   if (text.startsWith("__") && text.includes("--")) {
     const suffix = text.slice(text.lastIndexOf("--") + 2).trim();
     if (!suffix || suffix.startsWith("__")) return null;
-    return { testId: suffix.slice(0, 80), testAttr: "id-suffix" };
+    return { testId: suffix, testAttr: "id-suffix" };
   }
-  return { testId: text.slice(0, 80), testAttr: "id" };
+  return { testId: text, testAttr: "id" };
 }
 
 export function domLooksBusy(root, getStyle) {
@@ -70,9 +70,9 @@ function instructions(folder, log) {
   const description = readField(folder, "description") || "";
   const acceptance = readField(folder, "acceptance-criteria") || "";
   const screens = screenList(description, acceptance);
-  log("This pass collects controls. It does not save a test.");
-  log("Open each screen. About one second after it looks ready is enough.");
-  log("Scroll only if more of the page loads. Open a closed menu. A screenshot is not needed.");
+  log("This pass collects controls. It does not save a test. A screenshot is not needed.");
+  log("After each address change, wait for the terminal to report the controls before moving on.");
+  log("Menus and dialogs that open at the same address may be missed. Review the handoff.");
   if (screens.length === 0) {
     log("The acceptance criteria do not name a screen. Open the screens this PBI needs.");
     return;
@@ -161,7 +161,7 @@ export async function readControls(page) {
   return controls;
 }
 
-export async function collectWithBrowser() {
+export async function collectWithBrowser({ log = () => {} } = {}) {
   const { chromium } = await import("playwright");
   const browser = await chromium.launch({ headless: false });
   const page = await browser.newPage();
@@ -169,21 +169,26 @@ export async function collectWithBrowser() {
   let timer;
   let generation = 0;
   const snapshot = async (token) => {
-    await waitUntilQuiet(() => page.evaluate(domLooksBusy), { cancelled: () => token !== generation });
+    const quiet = await waitUntilQuiet(() => page.evaluate(domLooksBusy), { cancelled: () => token !== generation });
     if (token !== generation) return;
     const url = page.url();
     if (!url.startsWith("http")) return;
     const controls = await readControls(page);
+    if (token !== generation) return;
     const next = rememberPage(pages, { url, controls });
     pages.length = 0;
     pages.push(...next);
+    if (!quiet) log("The screen did not settle. Some controls may be missing.");
+    log(`Collected ${controls.length} controls on this screen.`);
   };
   page.on("framenavigated", (frame) => {
     if (frame !== page.mainFrame()) return;
     const token = ++generation;
     clearTimeout(timer);
     timer = setTimeout(() => {
-      snapshot(token).catch(() => {});
+      snapshot(token).catch(() => {
+        if (token === generation) log("Could not read this screen. Reload it to try again.");
+      });
     }, 1000);
   });
   page.on("close", () => {
@@ -207,7 +212,7 @@ export async function record(folder, { collect, env, log }) {
   const run = collect || collectWithBrowser;
   let outcome;
   try {
-    outcome = await run({ env: childEnv(env || {}) });
+    outcome = await run({ env: childEnv(env || {}), log });
   } catch (error) {
     const message = String(error?.message || error);
     if (/playwright install|executable doesn't exist|browserType\.launch/i.test(message)) {
