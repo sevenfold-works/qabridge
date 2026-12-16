@@ -1,11 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
-import { readField } from "./folder.js";
+import { redact } from "./credentials.js";
+import { readPbi } from "./folder.js";
 import { FILES } from "./paths.js";
 import { catalogText, parseScreens } from "./screens.js";
 import { omitMediaNames, scrubScript } from "./scrub.js";
 
 const KNOWN = new Set([
+  FILES.pbi,
   "description.txt",
   "description.html",
   "acceptance-criteria.txt",
@@ -29,18 +31,14 @@ export function extraNotes(folder) {
     .trim();
 }
 
-export function writeHandoff(folder, secrets = []) {
-  const description = readField(folder, "description") || "";
-  const acceptance = readField(folder, "acceptance-criteria") || "";
+export function writeHandoff(folder, secrets = [], journey = "", { draft = "" } = {}) {
+  const { combined, description, acceptance } = readPbi(folder);
   const names = fs.readdirSync(folder);
   const screenFile = path.join(folder, FILES.screens);
   const screenRaw = fs.existsSync(screenFile) ? fs.readFileSync(screenFile, "utf8") : "";
   let catalog = "";
   if (screenRaw.trim()) {
     catalog = omitMediaNames(catalogText(parseScreens(screenRaw).screens), names);
-    for (const secret of secrets.filter((item) => item && item.length >= 4)) {
-      catalog = catalog.split(secret).join("***");
-    }
   }
   const clickFile = path.join(folder, FILES.clicks);
   const script = !catalog && fs.existsSync(clickFile)
@@ -52,16 +50,38 @@ export function writeHandoff(folder, secrets = []) {
     "",
     "Use only this file. Do not attach a trace, a video, or a snapshot.",
     "",
-    "## Description",
-    "",
-    description,
-    "",
-    "## Acceptance criteria",
-    "",
-    acceptance,
+    ...(combined !== null
+      ? ["## Work item", "", combined]
+      : ["## Description", "", description, "", "## Acceptance criteria", "", acceptance]),
   ];
   if (notes) {
     parts.push("", "## Extra notes", "", notes);
+  }
+  if (draft) {
+    parts.push(
+      "",
+      "## Draft steps",
+      "",
+      "QABridge wrote these from what the tester did. Typed values were not recorded; <value> marks where the tester supplies one.",
+      "They show what the application did, not what it should do. The tester makes the final list.",
+      "Do not rewrite or reorder them. For each step, decide whether it belongs in a test of the work item:",
+      "- keep: false for wrong turns, repeats, and steps the work item does not need, with a short reason.",
+      "- addSteps for steps the work item needs that are missing. Use the format in How to write steps,",
+      '  with only controls from Screens and controls. after is the step id it follows, or "start".',
+      "",
+      draft,
+    );
+  } else if (journey) {
+    parts.push(
+      "",
+      "## Recorded journey",
+      "",
+      "The tester demonstrated these steps. Typed values were not recorded. Use this order to write the steps.",
+      "This shows what the application did, not what it should do. Take expected results only from the work item.",
+      "If the journey and the work item disagree, follow the work item and describe the difference in gaps.",
+      "",
+      journey,
+    );
   }
   if (catalog) {
     parts.push(
@@ -78,9 +98,15 @@ export function writeHandoff(folder, secrets = []) {
       "Use the exact control name and copy its [id] when listed. Without an id, use a unique name and role.",
       "These examples show the format only. Do not use their names, ids or values unless supplied above:",
       '- "Click the Add Scenario button [add-scenario]."',
+      '- "Hover over the Programs link."',
       '- "Click the Reports link."',
+      '- "Go back." (the browser Back button)',
       '- "Enter North in Region [region]."',
       '- "Choose Standard [plan]." (a native dropdown with an id)',
+      "For environment sign-in, keep both placeholders exactly as written. Never ask for or include real credentials.",
+      '- "Enter ${QA_USER_ID} in Username [username]."',
+      '- "Enter ${QA_PASSWORD} in Password [password]."',
+      "Use the collected sign-in field names and ids. If a field is missing, list it in gaps.",
       "Split menu paths and tasks like 'add and save' into separate clicks and entries.",
       "Use only supplied test values. Never invent a control, a value, or a result. Put missing information in gaps.",
       "Copy expected results from the PBI exactly. Use person only for a written answer from the tester.",
@@ -102,23 +128,36 @@ export function writeHandoff(folder, secrets = []) {
     "",
     "```json",
     JSON.stringify(
-      {
-        title: "",
-        preconditions: "",
-        steps: [],
-        expectedResults: [{ text: "", source: "pbi" }],
-        checks: [{ text: "", source: "pbi" }],
-        gaps: [],
-      },
+      draft
+        ? {
+          title: "",
+          preconditions: "",
+          stepReview: [{ id: "S1", keep: true, reason: "" }],
+          addSteps: [{ after: "S1", text: "", reason: "" }],
+          expectedResults: [{ text: "", source: "pbi", after: "S1" }],
+          checks: [{ text: "", source: "pbi" }],
+          gaps: [],
+        }
+        : {
+          title: "",
+          preconditions: "",
+          steps: [],
+          expectedResults: [{ text: "", source: "pbi", step: 1 }],
+          checks: [{ text: "", source: "pbi" }],
+          gaps: [],
+        },
       null,
       2,
     ),
     "```",
     "",
-    "source is pbi or person. An expected result labeled pbi must be a sentence from the description or acceptance criteria above.",
+    "source is pbi or person. An expected result labeled pbi must be a sentence from the original work item above.",
+    draft
+      ? "Give stepReview one entry per draft step. after in expectedResults is the step id after which the tester checks that result."
+      : "step is the number of the step after which the tester checks that result.",
     "",
   );
   const file = path.join(folder, FILES.handoff);
-  fs.writeFileSync(file, parts.join("\n"));
+  fs.writeFileSync(file, redact(parts.join("\n"), secrets));
   return file;
 }

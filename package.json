@@ -8,8 +8,14 @@
     "qabridge": "./src/cli.js"
   },
   "scripts": {
+    "start": "node src/guide.js",
     "test": "node --test test",
-    "test:local": "node scripts/test-local.js"
+    "test:guide": "node scripts/test-guide.js",
+    "test:visit": "node scripts/test-visit.js",
+    "test:run": "node scripts/test-visit.js --run",
+    "test:record": "node scripts/test-record-interpret.js",
+    "test:local": "node scripts/test-local.js",
+    "test:flow": "node scripts/test-flow.js"
   },
   "engines": {
     "node": ">=20"

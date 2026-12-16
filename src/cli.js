@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { pullWorkItem, pushResult } from "./ado.js";
 import { buildCase, ReplyError } from "./case.js";
 import { checkFolder, reportGeneration } from "./check.js";
+import { loginSecrets } from "./credentials.js";
 import { inspect } from "./folder.js";
 import { writeHandoff } from "./handoff.js";
 import { backChoices, menuText, parseMenuAnswer, rewind } from "./menu.js";
@@ -21,11 +22,14 @@ function parseArgs(args) {
   let push = null;
   let menu = false;
   let screenshot = false;
+  let headed = false;
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === "--menu") {
       menu = true;
     } else if (args[i] === "--screenshot") {
       screenshot = true;
+    } else if (args[i] === "--headed") {
+      headed = true;
     } else if (args[i] === "--pull") {
       pull = { org: args[i + 1], project: args[i + 2], id: args[i + 3] };
       i += 3;
@@ -41,7 +45,7 @@ function parseArgs(args) {
       positionals.push(args[i]);
     }
   }
-  return { number: positionals[0], pull, push, menu, screenshot };
+  return { number: positionals[0], pull, push, menu, screenshot, headed };
 }
 
 function askLine() {
@@ -50,7 +54,7 @@ function askLine() {
 }
 
 function secrets(env) {
-  return [env.AZURE_DEVOPS_READ_PAT, env.AZURE_DEVOPS_WRITE_PAT].filter(Boolean);
+  return [env.AZURE_DEVOPS_READ_PAT, env.AZURE_DEVOPS_WRITE_PAT, ...loginSecrets(env)].filter(Boolean);
 }
 
 export async function main(argv, io = {}) {
@@ -68,7 +72,7 @@ export async function main(argv, io = {}) {
     }
     return checkFolder(pbiPath(number, io.cwd), log);
   }
-  const { number, pull, push, menu, screenshot } = parseArgs(args);
+  const { number, pull, push, menu, screenshot, headed } = parseArgs(args);
   const pbiNumber = parsePbiNumber(number);
   if (!pbiNumber) {
     log("Usage: qabridge <pbi-number>");
@@ -127,10 +131,10 @@ export async function main(argv, io = {}) {
   } else {
     log(step.message);
   }
-  return perform(folder, step, { log, env, spawnImpl, stdout, collect: io.collect, screenshot });
+  return perform(folder, step, { log, env, spawnImpl, stdout, collect: io.collect, screenshot, headed });
 }
 
-async function perform(folder, step, { log, env, spawnImpl, stdout, collect, screenshot }) {
+async function perform(folder, step, { log, env, spawnImpl, stdout, collect, screenshot, headed }) {
   if (step.action === "stop") return 1;
   if (step.action === "complete" && screenshot) {
     log("Running again to save screenshots.");
@@ -162,7 +166,7 @@ async function perform(folder, step, { log, env, spawnImpl, stdout, collect, scr
     }
   }
   if (step.action === "run") {
-    const result = await saveRun(folder, { spawn: spawnImpl, env, log, stdout, screenshot });
+    const result = await saveRun(folder, { spawn: spawnImpl, env, log, stdout, screenshot, headed });
     return result.ok ? 0 : 1;
   }
   return 1;

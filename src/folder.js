@@ -13,10 +13,19 @@ export function readField(folder, base) {
   return null;
 }
 
-export function missingFields(folder) {
-  const missing = [];
+export function readPbi(folder) {
+  // Keep plain text intact, including line breaks and comparisons such as "x < 5".
+  const combined = fileText(path.join(folder, FILES.pbi))?.trim() ?? null;
   const description = readField(folder, "description");
   const acceptance = readField(folder, "acceptance-criteria");
+  const text = combined ?? [description, acceptance].join("\n");
+  return { combined, description, acceptance, text };
+}
+
+export function missingFields(folder, input = readPbi(folder)) {
+  const { combined, description, acceptance } = input;
+  if (combined !== null) return combined ? [] : [FILES.pbi];
+  const missing = [];
   if (description == null || isBlank(description)) missing.push("description");
   if (acceptance == null || isBlank(acceptance)) missing.push("acceptance criteria");
   return missing;
@@ -33,12 +42,21 @@ function nonEmpty(file) {
 }
 
 export function inspect(folder) {
-  const missing = missingFields(folder);
+  const input = readPbi(folder);
+  if (input.combined !== null && (input.description !== null || input.acceptance !== null)) {
+    return {
+      action: "stop",
+      message: "Found two PBI formats. Keep either pbi.txt or the separate description and acceptance criteria here. Move the other files outside this folder.",
+    };
+  }
+  const missing = missingFields(folder, input);
   if (missing.length > 0) {
     const names = missing.join(" and ");
     return {
       action: "stop",
-      message: `Missing: ${names}.`,
+      message: missing.length === 2
+        ? "Paste the whole work item into pbi.txt, or provide a description and acceptance criteria in separate files."
+        : `Missing: ${names}.`,
     };
   }
 
@@ -73,7 +91,7 @@ export function inspect(folder) {
   }
 
   if (!fs.existsSync(spec)) {
-    const inputTime = Math.max(...[reply, screens, clicks, ...Object.values(fieldPaths(folder, "description")),
+    const inputTime = Math.max(...[reply, screens, clicks, path.join(folder, FILES.pbi), ...Object.values(fieldPaths(folder, "description")),
       ...Object.values(fieldPaths(folder, "acceptance-criteria"))]
       .filter((file) => fs.existsSync(file)).map((file) => fs.statSync(file).mtimeMs));
     const caseTime = fs.statSync(caseFile).mtimeMs;

@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QABridge · Record &amp; interpret</title>
+  <link rel="stylesheet" href="guide.css">
+  <script type="module" src="app.js"></script>
+  <script type="module" src="flow-pane.js"></script>
+</head>
+<body class="flow-mode">
+  <header>
+    <div class="brand"><span aria-hidden="true">Q</span>QABridge</div>
+    <div class="files">
+      <select id="open" aria-label="Open PBI"><option value="">Open PBI</option></select>
+      <button id="new"><span aria-hidden="true">＋</span> New PBI</button>
+    </div>
+  </header>
+  <main>
+    <div class="topline">
+      <h1 tabindex="-1">Record &amp; interpret</h1>
+      <div id="status" role="status">Local draft</div>
+    </div>
+    <div id="error" role="alert" hidden></div>
+    <div id="flow">
+      <div class="flow-top">
+        <h2 class="flow-title">Record, then test</h2>
+        <button id="open-planner" class="text-button">Advanced · Screen checklist</button>
+      </div>
+      <section class="flow-step" id="step-record" aria-labelledby="record-title">
+        <h2 id="record-title"><span class="step">1</span>Record your exploration</h2>
+        <p>A separate browser window opens with a fresh profile. Use the application normally, then close that window or press Stop.</p>
+        <label for="start-url">Starting address (optional)</label>
+        <input id="start-url" type="text" inputmode="url" placeholder="https://" autocomplete="off" spellcheck="false">
+        <label for="rec-note">Short note (optional)</label>
+        <input id="rec-note" type="text" maxlength="120" autocomplete="off" placeholder="For example: public pages, read-only">
+        <p class="note">Saved on this computer: page addresses without parameters, headings, and button, link and field names on every site in that window. Never typed values, passwords or cookies.</p>
+        <div class="actions start">
+          <button id="rec-start" class="primary">Start recording</button>
+        </div>
+        <div id="rec-live" class="notice" hidden>
+          <h3 id="rec-state" role="status">Recording</h3>
+          <p id="rec-count"></p>
+          <div class="actions start">
+            <button id="rec-pause">Pause</button>
+            <button id="rec-stop" class="primary">Stop recording</button>
+            <button id="rec-discard" class="text-button">Discard</button>
+          </div>
+        </div>
+        <h3>Recordings to use</h3>
+        <p class="note">Tick one or more. A recording can be reused for many PBIs. To fill a gap, record just the missing part and tick it too.</p>
+        <div id="rec-list" role="group" aria-label="Recordings to use"><p class="note">No recordings yet.</p></div>
+      </section>
+      <section class="flow-step" id="step-pbi" aria-labelledby="pbi-title">
+        <h2 id="pbi-title"><span class="step">2</span>Paste the PBI</h2>
+        <label for="flow-number">PBI number</label>
+        <input id="flow-number" type="text" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="Enter a number">
+        <label for="flow-text">Description and acceptance criteria</label>
+        <textarea id="flow-text" maxlength="100000" spellcheck="false" placeholder="Paste the whole work item."></textarea>
+        <p id="flow-saved" class="note" hidden>Using the text saved for this PBI. <button type="button" id="flow-edit" class="text-button">Edit PBI text</button></p>
+        <p id="flow-editing" class="note" hidden>Editing. Creating the handoff will move this PBI's earlier files (including the old text) to a <code>previous-…</code> folder, and Copilot will need to reply again.</p>
+        <div class="actions start"><button id="flow-continue" class="primary">Continue</button></div>
+      </section>
+      <section class="flow-step" id="step-handoff" aria-labelledby="handoff-title" hidden>
+        <h2 id="handoff-title"><span class="step">3</span>Interpret</h2>
+        <p>Choose the screens that belong to this PBI. Screens from other sites are left out of the handoff.</p>
+        <div id="flow-screens"></div>
+        <div class="actions start"><button id="flow-handoff" class="primary">Create handoff.md</button></div>
+        <div id="handoff-ready" hidden>
+          <p id="handoff-path" class="note"></p>
+          <details><summary>Read the handoff before sharing</summary><pre id="handoff-text" tabindex="0"></pre></details>
+          <label><input type="checkbox" id="handoff-consent"> I read it. It contains nothing that shouldn’t go to our approved AI.</label>
+          <div class="actions start"><button id="handoff-copy" disabled>Copy handoff</button></div>
+          <p class="note">Paste it into Copilot (or your approved AI). Then paste its JSON reply here.</p>
+          <label for="flow-reply">Copilot reply</label>
+          <textarea id="flow-reply" class="short" maxlength="200000" spellcheck="false"></textarea>
+          <div class="actions start"><button id="flow-read" class="primary">Read reply</button></div>
+        </div>
+      </section>
+      <section class="flow-step" id="step-review" aria-labelledby="review-title" hidden>
+        <h2 id="review-title"><span class="step">4</span>Review and approve</h2>
+        <p>These steps come from your recording. Copilot's suggestions are marked. Untick a step to leave it out, move steps, or edit the text. You own the final list.</p>
+        <ol id="flow-steps"></ol>
+        <div class="actions start">
+          <button id="step-add">Add a step</button>
+          <button id="flow-build" class="primary">Build test case</button>
+        </div>
+        <p id="build-summary"></p>
+        <div id="build-problem" class="problem" role="alert"></div>
+        <div id="review-output" hidden>
+          <h3>Test case</h3>
+          <pre id="flow-case"></pre>
+          <p id="flow-csv-path" class="note"></p>
+          <details id="flow-spec-view"><summary>Playwright script</summary><p id="flow-spec-path" class="note"></p><pre id="flow-spec"></pre></details>
+          <p class="note">Expected results come only from the PBI or your written answers. Anything else is listed under Gaps.</p>
+          <div class="actions start"><button id="flow-approve" class="primary">Approve</button></div>
+        </div>
+      </section>
+      <section class="flow-step" id="step-run" aria-labelledby="run-title" hidden>
+        <h2 id="run-title"><span class="step">5</span>Run</h2>
+        <p>Runs the approved script. No AI is needed.</p>
+        <div class="actions start"><button id="flow-run" class="primary">Run test</button></div>
+        <p id="run-verdict" role="status"></p>
+        <details id="run-log-view" hidden><summary>Runner output</summary><pre id="run-log"></pre></details>
+      </section>
+      <p id="flow-error" class="problem" role="alert"></p>
+    </div>
+    <button id="close-planner" class="text-button planner-only">← Back to Record, then test</button>
+    <div class="workspace" id="planner">
+      <section class="input-pane" aria-labelledby="paste-title">
+        <h2 id="paste-title"><span class="step">1</span>Paste PBI</h2>
+        <p>Paste the whole work item. No special formatting needed.</p>
+        <label for="number">PBI number</label>
+        <input id="number" type="text" placeholder="Enter a number" maxlength="15" inputmode="numeric" autocomplete="off">
+        <div id="existing" class="notice" hidden>
+          <p>This PBI is already on this computer.</p>
+          <button id="load" class="text-button">Open saved PBI</button>
+        </div>
+        <label for="text">Description and acceptance criteria</label>
+        <textarea id="text" spellcheck="false" autocomplete="off" maxlength="100000" placeholder="What should the user do?&#10;What should happen next?"></textarea>
+        <button id="sample" class="text-button">Try an example <span aria-hidden="true">→</span></button>
+        <p id="locked" class="note" hidden>Existing PBI text is read-only.</p>
+        <p class="privacy">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
+          <span>Saved on this computer. Leave out passwords and personal details.</span>
+        </p>
+      </section>
+      <section class="plan" aria-label="Explore the application">
+        <div id="record-choice">
+          <h2><span class="step">2</span>Record exploration</h2>
+          <div id="saved-journey" class="notice" hidden>
+            <h3 id="saved-title">Saved recording</h3>
+            <p id="saved-summary"></p>
+            <button id="saved-record" class="primary">Open approved recording →</button>
+          </div>
+          <h3 id="record-site"></h3>
+          <p id="record-target"></p>
+          <label id="practice-fault" hidden><input id="broken-portal" type="checkbox"> Hide Corrections during exploration</label>
+          <label id="label-permission" hidden><input id="allow-labels" type="checkbox"><span>Optional: allow these public labels in the demo browser and saved case: <strong id="extra-labels"></strong></span></label>
+          <label id="bank-permission" hidden><input id="bank-authorized" type="checkbox"> I’m authorized to record this demo using test data.</label>
+          <button id="start-record" class="primary" hidden>Start recording</button>
+          <div id="after-record">
+            <h2><span class="step">3</span>Review the journey</h2>
+            <p id="next-review"></p>
+          </div>
+        </div>
+        <button id="toggle-checklist" class="text-button" aria-controls="checklist" aria-expanded="false" hidden>Advanced · Use a screen checklist</button>
+        <div id="checklist" hidden>
+        <div class="plan-heading">
+          <h2 id="plan-title"><span id="heading">Plan screens</span></h2>
+          <button id="add"><span aria-hidden="true">＋</span> Add screen</button>
+        </div>
+        <p id="hint">Check the suggested screens, then edit their names and order.</p>
+        <div class="notice" id="changed" hidden>
+          <p>Your work item changed. We kept your edits.</p>
+          <button id="refresh" class="text-button">Review new suggestions</button>
+        </div>
+        <div id="empty">
+          <svg class="illustration" aria-hidden="true" viewBox="0 0 120 98">
+            <rect x="13" y="12" width="90" height="72" rx="8" class="surface"/>
+            <path d="M13 29h90M22 21h1m6 0h1m6 0h1"/>
+            <path d="M42 42h42M42 56h32M42 70h22"/>
+            <path class="accent" d="m24 41 3 3 6-6m-9 17 3 3 6-6m-9 17 3 3 6-6"/>
+            <circle cx="93" cy="73" r="18" class="stamp"/>
+            <path class="tick" d="m85 73 5 5 11-11"/>
+          </svg>
+          <h3 id="empty-title">Your screen list starts here</h3>
+          <p id="empty-help">Paste a PBI on the left, or try a sample to see how it works.</p>
+        </div>
+        <ol id="screens" aria-label="Screens in visit order"></ol>
+        <div id="offer" hidden>
+          <p id="offer-hint"></p>
+          <button id="organize" class="text-button">Organize scenarios</button>
+        </div>
+        <div id="ready" class="notice" hidden>
+          <h3>Ready for a manual visit</h3>
+          <p id="instructions"></p>
+          <code id="command"></code>
+          <button class="primary" id="practice" hidden>Confirm screens</button>
+          <button class="primary" id="prepare" hidden>Review test</button>
+          <button class="primary" id="resume-run" hidden>Run &amp; results →</button>
+        </div>
+        <footer>
+          <div>
+            <span class="count" id="count" aria-live="polite">No screens yet</span>
+            <p id="summary">No website has been opened.</p>
+          </div>
+          <button id="finish" class="primary">Save checklist <span aria-hidden="true">→</span></button>
+        </footer>
+        </div>
+      </section>
+    </div>
+    <div id="record-work" hidden>
+      <div id="record-live" class="notice" hidden>
+        <h2 id="record-state" role="status">Recording</h2>
+        <p id="record-time"></p>
+        <p id="record-help"></p>
+        <div class="actions">
+          <button id="pause-record">Pause</button>
+          <button id="stop-record" class="primary">Stop &amp; interpret</button>
+          <button class="text-button" id="discard-record">Discard</button>
+        </div>
+      </div>
+      <div id="record-review" hidden>
+        <div class="scenario-bar">
+          <button class="text-button" id="leave-record">← Discard and go back</button>
+          <p id="record-summary" role="status"></p>
+        </div>
+        <div class="workspace">
+          <section class="input-pane" aria-label="Recorded evidence">
+            <h2>Observed journey</h2>
+            <p>What happened, not what should happen. Numbers refer to recorded events.</p>
+            <details id="capture-notes" hidden>
+              <summary id="capture-count"></summary>
+              <div id="capture-list"></div>
+            </details>
+            <ol id="record-visits"></ol>
+            <details>
+              <summary>Original PBI</summary>
+              <pre id="record-original"></pre>
+            </details>
+            <details id="record-share">
+              <summary>Optional · Ask your work AI</summary>
+              <p>Review everything below. Nothing is sent automatically.</p>
+              <pre id="record-prompt" tabindex="0"></pre>
+              <label><input type="checkbox" id="record-consent"> I reviewed and approve sharing this text.</label>
+              <button id="record-copy" disabled>Copy instructions</button>
+              <label for="record-reply">Paste the reply</label>
+              <textarea id="record-reply" maxlength="32000"></textarea>
+              <button id="record-import">Review suggestions</button>
+            </details>
+          </section>
+          <section class="detail" aria-label="Review requirements">
+            <h2 id="record-heading">Proposed checks</h2>
+            <p id="record-status"></p>
+            <p id="coverage-summary" class="notice" hidden></p>
+            <div id="record-issues" class="problem" role="alert"></div>
+            <div id="record-checks"></div>
+            <div id="record-groups" class="notice">
+              <h3>Scenarios</h3>
+              <p id="record-names"></p>
+              <div class="actions">
+                <button id="record-split">Use suggested split</button>
+                <button id="record-edit">Edit scenarios</button>
+              </div>
+            </div>
+            <details id="case-preview" open><summary>Test case</summary><pre id="record-case"></pre></details>
+            <details id="record-code-view"><summary>Playwright code</summary><pre id="record-code"></pre></details>
+            <footer>
+              <p id="record-decision" role="status"></p>
+              <button id="revise-record" hidden>Edit visit references</button>
+              <button class="primary" id="approve-record">Approve and save</button>
+              <button class="primary" id="run-record" hidden>Run &amp; results →</button>
+            </footer>
+          </section>
+        </div>
+      </div>
+      <p id="record-error" role="alert" class="problem"></p>
+    </div>
+    <div id="organizer" hidden>
+      <div class="scenario-bar">
+        <button id="back" class="text-button">← Back to screens</button>
+        <div class="modes" role="group" aria-label="Test organization">
+          <button id="one">Keep one test</button>
+          <button id="many">Organize scenarios</button>
+        </div>
+      </div>
+      <div class="workspace">
+        <section class="input-pane" aria-label="Scenarios">
+          <h2 id="group-count"></h2>
+          <p id="group-hint"></p>
+          <div id="groups"></div>
+          <button id="add-group"><span aria-hidden="true">＋</span>Add scenario</button>
+          <p class="group-note">Changes here won’t change the original PBI.</p>
+        </section>
+        <section aria-label="Selected scenario" class="detail">
+          <div class="plan-heading">
+            <p id="position"></p>
+            <button id="rename" class="text-button">Rename</button>
+          </div>
+          <h2 id="group-name"></h2>
+          <div id="group-tools">
+            <button id="split">Split</button>
+            <button id="merge">Merge</button>
+            <button id="up">↑ Move up</button>
+            <button id="down">↓ Move down</button>
+          </div>
+          <p id="review-hint" class="notice" hidden>Check the starting points and screens against the updated PBI. New or changed checks need an assignment.</p>
+          <div class="plan-heading">
+            <h3>Checks from the PBI</h3>
+            <button class="text-button" id="assign">Change checks</button>
+          </div>
+          <div id="assigned"></div>
+          <div id="starting" class="notice">
+            <label for="setup">Starting point</label>
+            <textarea rows="2" id="setup" maxlength="1000" placeholder="What needs to be ready for this test?"></textarea>
+            <p>Start each scenario on its own. Don’t rely on a previous test.</p>
+          </div>
+          <div class="plan-heading">
+            <h3>Screens for this test</h3>
+            <button class="text-button" id="route">Change screens</button>
+          </div>
+          <p id="path"></p>
+          <p id="shared"></p>
+          <footer>
+            <div role="status">
+              <div id="coverage" class="count"></div>
+              <p id="metrics"></p>
+            </div>
+            <button id="use-plan" class="primary">Save checklist</button>
+          </footer>
+        </section>
+      </div>
+    </div>
+    <div id="visit" hidden>
+      <div class="scenario-bar">
+        <button id="leave-visit" class="text-button">← Back to checklist</button>
+        <p id="visit-mode">Confirm screens · No test is running</p>
+      </div>
+      <div class="workspace">
+        <section class="input-pane" aria-label="Screen checklist">
+          <h2>Screen checklist</h2>
+          <p id="visit-progress" role="status"></p>
+          <progress id="meter" aria-label="Confirmed screens"></progress>
+          <select id="filter" aria-label="Show screens for"></select>
+          <div id="targets" role="group" aria-label="Choose a target screen"></div>
+          <p class="group-note">One browser window stays open for every screen. Only confirmed screens and their controls are kept — not clicks or typed values.</p>
+        </section>
+        <section class="detail" aria-label="Browser visit">
+          <div class="plan-heading">
+            <h2 id="expected"></h2>
+            <button id="show-window" class="text-button">Bring site window forward ↗</button>
+          </div>
+          <p id="visit-hint"></p>
+          <div class="preview">
+            <form id="location">
+              <button type="button" id="previous" aria-label="Back" title="Back">←</button>
+              <button type="button" id="next" aria-label="Forward" title="Forward">→</button>
+              <button type="button" id="reload" aria-label="Refresh" title="Refresh">↻</button>
+              <input id="address" aria-label="Page address" autocomplete="off" spellcheck="false">
+              <button type="submit">Go</button>
+            </form>
+            <div class="portal-title"><span id="portal-label">Application</span> <small id="portal-note">Mirror of the window beside this guide</small></div>
+            <div class="portal-content">
+              <h3 id="observed"></h3>
+              <p id="page-summary"></p>
+              <div id="links"></div>
+            </div>
+          </div>
+          <p id="visit-error" role="alert" hidden></p>
+          <div id="match" role="status">
+            <h3 id="finding"></h3>
+            <p id="evidence"></p>
+          </div>
+          <div class="plan-heading">
+            <p id="capture"></p>
+            <button class="text-button" id="undo" hidden>Undo confirmation</button>
+          </div>
+          <footer>
+            <button id="confirm" class="primary" disabled>Confirm screen</button>
+            <button id="reject">Not this screen</button>
+            <button id="skip" class="text-button">Skip for now</button>
+            <button id="visit-review" class="primary" hidden>Review test →</button>
+          </footer>
+        </section>
+      </div>
+    </div>
+    <div id="review" hidden>
+      <div class="scenario-bar">
+        <button class="text-button" id="leave-review">← Back to checklist</button>
+        <p id="review-mode">Nothing is sent to Copilot automatically</p>
+      </div>
+      <div class="workspace">
+        <section class="input-pane" aria-label="Prepare the test">
+          <h2>Prepare the test</h2>
+          <p>Use your approved work Copilot in Teams or a browser, or try a sample reply offline.</p>
+          <h3><span class="step">1</span>Share the instructions</h3>
+          <p>Check the preview for personal details before copying. Only share approved data.</p>
+          <button id="view-prompt">View instructions</button>
+          <label for="reply"><span class="step">2</span>Paste Copilot’s reply</label>
+          <textarea id="reply" maxlength="200000" spellcheck="false" autocomplete="off" placeholder="Paste the complete reply here"></textarea>
+          <div class="reply-actions">
+            <button id="sample-reply" class="text-button">Use sample reply</button>
+            <button id="preview-reply">Review reply</button>
+          </div>
+          <p id="reply-note" role="status"></p>
+          <h3><span class="step">3</span>Review the checks</h3>
+          <p>Compare each expected result with the PBI. Approval saves a copy. It doesn’t run the test.</p>
+        </section>
+        <section class="detail" aria-label="Review preview">
+          <h2 id="review-title">What Copilot would receive</h2>
+          <div class="modes" id="formats" role="group" aria-label="Review format">
+            <button data-view="cases">Test case</button>
+            <button data-view="original">Original PBI</button>
+            <button data-view="source">Code</button>
+          </div>
+          <div id="review-scroll">
+            <pre id="prompt" tabindex="0"></pre>
+            <pre id="original" hidden></pre>
+            <pre id="source" hidden></pre>
+            <div id="cases" hidden></div>
+          </div>
+          <p role="alert" id="review-error" hidden></p>
+          <footer>
+            <div>
+              <div id="review-count" class="count"></div>
+              <p id="review-status" role="status"></p>
+            </div>
+            <button class="primary" id="copy-prompt">Copy instructions</button>
+            <button class="primary" id="approve" hidden>Approve and save</button>
+            <button class="primary" id="open-run" hidden>Run &amp; results →</button>
+          </footer>
+        </section>
+      </div>
+    </div>
+    <div id="run" hidden>
+      <div class="scenario-bar">
+        <button id="leave-run" class="text-button">← Review test</button>
+        <p id="run-mode">Each scenario starts in a fresh browser session</p>
+      </div>
+      <div class="workspace">
+        <section class="input-pane" aria-label="Run selection">
+          <div class="plan-heading">
+            <h2>Scenarios</h2>
+            <button class="text-button" id="select-all">Select all</button>
+          </div>
+          <p id="selection-note">Choose which scenarios to run. Select a name to inspect the steps.</p>
+          <div id="run-list"></div>
+          <label for="history">Run history</label>
+          <select id="history"></select>
+          <p class="group-note">History is for this approved version. A passed script doesn’t complete any manual checks.</p>
+        </section>
+        <section class="detail" aria-label="Practice results">
+          <div role="status">
+            <h2 id="verdict"></h2>
+            <p id="run-summary"></p>
+          </div>
+          <progress id="run-meter" aria-label="Run progress" hidden></progress>
+          <p class="problem" id="run-error" role="alert" hidden></p>
+          <p id="simulated" class="notice" hidden>Practice failure: “Corrections” was hidden for this run.</p>
+          <div id="live" hidden>
+            <div class="preview">
+              <div class="portal-title">Staff portal <small>Live practice view</small></div>
+              <div class="portal-content">
+                <p id="run-url"></p>
+                <h3 id="run-heading"></h3>
+                <p id="run-content"></p>
+              </div>
+            </div>
+            <div class="notice" id="live-step" aria-live="polite"></div>
+          </div>
+          <div id="inspection">
+            <h3 id="which-test"></h3>
+            <div id="run-steps" role="group" aria-label="Inspect a step"></div>
+            <div id="step-detail">
+              <h3 id="step-outcome"></h3>
+              <dl>
+                <dt id="expected-label">Expected</dt><dd id="run-expected"></dd>
+                <dt>What happened</dt><dd id="actual"></dd>
+                <dt id="next-label">What to check next</dt><dd id="advice"></dd>
+              </dl>
+            </div>
+          </div>
+          <label id="fault-choice"><input type="checkbox" id="omit"> Practice a failure: hide “Corrections” in Reports</label>
+          <footer>
+            <button id="rerun-failed" hidden>Rerun failed</button>
+            <button id="start-run" class="primary">Run all</button>
+            <button id="stop-run" hidden>Stop</button>
+            <button id="pause-run" class="primary" hidden>Pause</button>
+          </footer>
+        </section>
+      </div>
+    </div>
+  </main>
+  <template id="row">
+    <li>
+      <span class="ordinal" aria-hidden="true"></span>
+      <input type="text" maxlength="200" autocomplete="off" placeholder="Enter a screen name">
+      <div class="tools">
+        <button data-action="up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg></button>
+        <button data-action="down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 10 6 6 6-6"/></svg></button>
+        <button data-action="remove"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M7 17 17 7"/></svg></button>
+      </div>
+    </li>
+  </template>
+  <dialog id="suggestions" aria-labelledby="suggestions-title">
+    <h2 id="suggestions-title">Add suggestions</h2>
+    <p>Choose screens to add. Your current list stays in place.</p>
+    <div id="options"></div>
+    <form method="dialog"><button value="cancel">Cancel</button><button class="primary" value="add">Add selected</button></form>
+  </dialog>
+  <dialog id="discard" aria-labelledby="discard-title">
+    <h2 id="discard-title">Leave this draft?</h2>
+    <p>Your latest changes haven’t been saved. Do you want to discard them?</p>
+    <form method="dialog"><button value="stay">Keep editing</button><button value="leave">Discard changes</button></form>
+  </dialog>
+  <dialog id="edit-group" aria-labelledby="edit-title">
+    <form id="group-form">
+      <h2 id="edit-title"></h2>
+      <label id="target-field">Merge with<select id="target"></select></label>
+      <label id="name-field"><span id="name-label">Scenario name</span>
+        <input id="name" maxlength="100" autocomplete="off">
+      </label>
+      <p id="edit-help"></p>
+      <div id="choices"></div>
+      <p role="alert" id="edit-error" hidden></p>
+      <div class="actions">
+        <button type="button" id="cancel-edit">Cancel</button>
+        <button type="submit" id="apply-edit" class="primary">Apply changes</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -241,3 +241,67 @@ test("an expected sentence sits above the lines that carry it out", () => {
   assert.match(cart.lines.join("\n"), /shopping-cart-link/);
   assert.ok(cart.lines.some((line) => line.includes("toHaveURL")));
 });
+
+test("the browser Back button becomes goBack and exact names beat case-only duplicates", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [
+      { url: "https://example.test/apps", controls: [
+        { role: "link", name: "Assessments" },
+        { role: "link", name: "Reports" },
+      ] },
+      { url: "https://example.test/assessments", controls: [
+        { role: "link", name: "ASSESSMENTS" },
+        { role: "heading", name: "Assessments" },
+      ] },
+    ] },
+    steps: [
+      "Click the Assessments link.",
+      "Click the browser's Back button.",
+      "Click the Assessments link.",
+    ],
+  });
+  assert.deepEqual(result.issues, []);
+  assert.match(result.lines.join("\n"), /name: 'Assessments'/);
+  assert.equal(result.lines.filter((line) => line.includes("goBack()")).length, 1);
+  assert.equal(result.lines.join("\n").includes("ASSESSMENTS"), false);
+});
+
+test("Hover opens a menu before a click", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [{ url: "https://example.test/", controls: [
+      { role: "link", name: "Programs" },
+      { role: "link", name: "ADEConnect" },
+    ] }] },
+    steps: ["Hover over the Programs link.", "Click the ADEConnect link."],
+  });
+  assert.deepEqual(result.issues, []);
+  const script = result.lines.join("\n");
+  assert.match(script, /hoverNav\('Programs'\)/);
+  assert.match(script, /ADEConnect.*\.click\(\)/);
+});
+
+test("hover then click the same name uses the dropdown item", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [{ url: "https://example.test/", controls: [
+      { role: "link", name: "ADEConnect" },
+    ] }] },
+    steps: ["Hover over the ADEConnect link.", "Click the ADEConnect link."],
+  });
+  assert.deepEqual(result.issues, []);
+  const script = result.lines.join("\n");
+  assert.match(script, /hoverNav\('ADEConnect'\)/);
+  assert.match(script, /clickNavOrMenu\('ADEConnect'\)/);
+});
+
+
+test("parenthetical notes do not break Assessments matching", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [{ url: "https://example.test/apps", controls: [
+      { role: "link", name: "Assessments" },
+      { role: "link", name: "Assessments Admin Portal" },
+    ] }] },
+    steps: ["Click the Assessments link (exact name, not Assessments Admin Portal)."],
+  });
+  assert.deepEqual(result.issues, []);
+  assert.match(result.lines.join("\n"), /name: 'Assessments'/);
+});

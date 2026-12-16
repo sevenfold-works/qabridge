@@ -1,5 +1,7 @@
+import { loginInputs, loginOrigin } from "./credentials.js";
+
 function jsString(value) {
-  return `'${String(value).replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+  return `'${String(value).replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\r/g, "\\r").replace(/\n/g, "\\n")}'`;
 }
 
 function visibleLine(control) {
@@ -48,16 +50,19 @@ function controlIds(step) {
 
 function indexControls(screens) {
   const pages = screens?.screens || [];
+  const controls = [];
   const byId = new Map();
   for (const page of pages) {
     for (const control of page.controls || []) {
+      const item = { ...control, url: page.url };
+      controls.push(item);
       if (!control.testId) continue;
       const list = byId.get(control.testId) || [];
-      list.push({ ...control, url: page.url });
+      list.push(item);
       byId.set(control.testId, list);
     }
   }
-  return { pages, byId };
+  return { pages, controls, byId };
 }
 
 function pagePath(url) {
@@ -194,8 +199,9 @@ function groupLines(annotated, expected, checks) {
   return sections.map((section) => ({ comments: section.comments, lines: section.lines }));
 }
 
-export function actionsFromWalk({ steps, screens, expected, checks }) {
-  const { pages, byId } = indexControls(screens);
+export function actionsFromWalk({ steps, screens, expected, checks, seen = [] }) {
+  const { pages, controls, byId } = indexControls(screens);
+  const loginFields = new Set();
   const annotated = [];
   const gaps = [];
   const issues = [];
@@ -269,32 +275,83 @@ export function actionsFromWalk({ steps, screens, expected, checks }) {
     }
   }
 
-  const controls = pages.flatMap((page) => page.controls || []);
-  function namedControls(text, click) {
-    const role = click && text.match(/\b(link|button|switch|tab)\.?$/i)?.[1];
-    const roles = click ? ["button", "link", "switch", "tab"] : ["textbox", "searchbox"];
-    const target = text.replace(/^.*?\bclick\s+(?:on\s+)?/, "").replace(/\.$/, "");
-    const label = target.replace(/^the\s+/, "").replace(/\s+(?:link|button|switch|tab|field|textbox|searchbox)$/, "");
+  function namedControls(text, { click = false, hover = false } = {}) {
+    const role = (click || hover) && text.match(/\b(link|button|switch|tab)\.?$/i)?.[1];
+    const roles = (click || hover) ? ["button", "link", "switch", "tab"] : ["textbox", "searchbox"];
+    const target = text
+      .replace(/^.*?\b(?:click|hover)\s+(?:on\s+|over\s+)?/, "")
+      .replace(/\.$/, "")
+      .replace(/\s+in\s+the\s+.+/, "")
+      .replace(/\s+menu$/, "");
+    const label = target.replace(/^the\s+/, "").replace(/\s+(?:link|button|switch|tab|field|textbox|searchbox|menu)$/, "");
     return controls.filter((item) => roles.includes(item.role) &&
       (item.name.toLowerCase() === target || ((!role || item.role === role) && item.name.toLowerCase() === label)));
   }
 
+  let lastHover = null;
+  // Headings the tester approved from the recording. Each is checked right after its step.
+  const approved = new Map((seen || []).filter((item) => Number.isInteger(item?.step) && String(item.heading || "").trim()).map((item) => [item.step, String(item.heading).trim()]));
+  function checkSeen(number) {
+    const name = approved.get(number);
+    if (!name) return;
+    annotated.push({
+      line: `await expect(page.getByRole('heading', { name: ${jsString(name)}, exact: true }).first()).toBeVisible();`,
+      kind: "seen",
+      name,
+    });
+  }
   for (const [index, step] of (steps || []).entries()) {
     const number = index + 1;
+    if (number > 1) checkSeen(number - 1);
     const ids = controlIds(step);
-    if (index === 0 && firstUrl && /^open\s+/i.test(step) &&
-        step.replace(/^open\s+/i, "").replace(/\.$/, "") === firstUrl) continue;
+    const opening = step.match(/^open\s+(https?:\/\/\S+?)\.?$/i)?.[1];
+    if (opening) {
+      if (index === 0 && opening === firstUrl) continue;
+      if (!pages.some((page) => page.url === opening)) {
+        issue(number, "Open only an address listed in handoff.md.");
+        continue;
+      }
+      annotated.push({ line: `await page.goto(${jsString(opening)});`, kind: "action", step });
+      lastHover = null;
+      continue;
+    }
+    if (/<value>/i.test(step)) {
+      issue(number, "Replace <value> with the test value to type or choose.");
+      continue;
+    }
+    if (/^(?:go|navigate)\s+forward\.?$|^(?:click|press|use)\s+(?:the\s+)?(?:browser'?s?\s+)?forward(?:\s+button)?\.?$/i.test(step.trim())) {
+      annotated.push({ line: "await page.goForward();", kind: "action", step });
+      continue;
+    }
     if (/^(?:on .+?,\s*)?(?:look for|verify|check)\b/i.test(step)) {
       observations.push({ number, step });
       continue;
     }
+    // Drop helper notes like "(exact name...)" only. Keep name parts such as (APLD).
+    const bare = step.replace(/\[[^\]]+\]/g, "")
+      .replace(/\([^)]*\b(?:exact|not|e\.g\.|i\.e\.|ie)\b[^)]*\)/gi, " ")
+      .replace(/\s+/g, " ")
+      .replace(/\s+\./g, ".")
+      .trim();
+    // Browser chrome is not a collected control. Match the same wording the handoff uses.
+    if (/^(?:on .+?,\s*)?(?:(?:click|press|use|select)\s+(?:on\s+)?(?:the\s+)?)?(?:browser'?s?\s+)?back(?:\s+button)?(?:\s+in\s+the\s+browser)?\.?$/i.test(bare) ||
+        /^(?:on .+?,\s*)?(?:go|navigate|return)\s+back(?:\s+(?:in\s+the\s+browser|to\s+the\s+(?:previous|home)\s+page|using\s+the\s+browser(?:'s)?\s+back\s+button))?\.?$/i.test(bare)) {
+      annotated.push({ line: "await page.goBack();", kind: "action", step });
+      continue;
+    }
     const [id] = ids;
-    const text = step.replace(/\[[^\]]+\]/g, "").trim().toLowerCase();
+    const text = bare.toLowerCase();
     const click = /^(?:on .+?,\s*)?click\b/.test(text);
+    const hover = /^(?:on .+?,\s*)?hover\b/.test(text);
     const value = typedValue(step);
+    const credential = loginInputs.get(value);
+    if (step.includes("${") && (!credential || step.split("${").length !== 2)) {
+      issue(number, "Only ${QA_USER_ID} and ${QA_PASSWORD} are allowed as complete Enter values.");
+      continue;
+    }
     const chosen = chosenValue(step);
-    if (ids.length > 1 || [click, value, chosen].filter(Boolean).length > 1 ||
-        /\b(?:and|then)\s+(?:click|enter|fill|choose|select)\b/.test(text)) {
+    if (ids.length > 1 || [click, hover, value, chosen].filter(Boolean).length > 1 ||
+        /\b(?:and|then)\s+(?:click|hover|enter|fill|choose|select)\b/.test(text)) {
       issue(number, "Split this into one action per step.");
       continue;
     }
@@ -302,40 +359,76 @@ export function actionsFromWalk({ steps, screens, expected, checks }) {
       issue(number, "Control id not collected. Check screens.json or collect again.", ` [${id}]`);
       continue;
     }
-    if (!click && !value && !chosen) {
-      issue(number, "Use Click, Enter <value> in <field>, or Choose <value> [id]. See handoff.md.");
+    if (!click && !hover && !value && !chosen) {
+      issue(number, "Use Click, Hover, Enter <value> in <field>, or Choose <value> [id]. See handoff.md.");
       continue;
     }
     const targetText = value ? text.replace(/^.*?\bin\s+/, "") : text;
-    const matches = id ? byId.get(id) : namedControls(targetText, click);
+    const matches = id ? byId.get(id) : namedControls(targetText, { click, hover });
     if (!matches.length) {
       issue(number, "No matching control. Copy its name and [id] from handoff.md or collect it again.");
       continue;
     }
     const named = matches.filter((item) => item.name && targetText.includes(item.name.toLowerCase()));
-    const candidates = named.length ? named : matches;
+    let candidates = named.length ? named : matches;
+    if (new Set(candidates.map(actionTarget)).size !== 1) {
+      // Prefer the spelling from the reply when names differ only by case (Assessments vs ASSESSMENTS).
+      const exact = candidates.filter((item) => item.name && bare.includes(item.name));
+      if (exact.length && new Set(exact.map(actionTarget)).size === 1) candidates = exact;
+    }
     if (new Set(candidates.map(actionTarget)).size !== 1) {
       issue(number, "More than one control matches. Include its exact name and [id].");
       continue;
     }
     const match = candidates[0];
     const target = actionTarget(match);
-    if (click) {
+    if (hover) {
+      if (!["button", "link", "switch", "tab"].includes(match.role)) {
+        issue(number, "Hover a link or button from handoff.md.");
+        continue;
+      }
+      // Top-level nav items often share a name with the dropdown entry.
+      annotated.push({ line: `await hoverNav(${jsString(match.name)});`, kind: "action", step });
+      lastHover = match.name.toLowerCase();
+    } else if (click) {
       const homes = id ? [...new Set(matches.map((item) => item.url))]
         : pages.filter((page) => page.controls?.some((item) =>
           item.role === match.role && item.name === match.name)).map((page) => page.url);
       if (homes.length === 1) assertPath(pagePath(homes[0]));
-      annotated.push({ line: `await ${target}.click();`, kind: "action", step });
+      // After hovering ADEConnect, click the open menu entry (usually the last match).
+      const menuItem = lastHover && lastHover === match.name.toLowerCase();
+      lastHover = null;
+      annotated.push({
+        line: menuItem ? `await clickNavOrMenu(${jsString(match.name)});` : `await ${target}.click();`,
+        kind: "action",
+        step,
+      });
       assertAfterClick(step, match);
     } else if (chosen && match.role === "combobox") {
+      lastHover = null;
       annotated.push({ line: `await ${target}.selectOption({ label: ${jsString(chosen)} });`, kind: "action", step });
+    } else if (credential) {
+      lastHover = null;
+      const origin = loginOrigin(candidates);
+      if (!origin || match.role !== "textbox") {
+        issue(number, "Use a sign-in text field collected on one HTTPS site or localhost.");
+        continue;
+      }
+      loginFields.add(credential);
+      annotated.push({ line: `await page.waitForURL(url => url.origin === ${jsString(origin)});`, kind: "guard" });
+      const field = credential === "password"
+        ? `${target}.and(page.locator('input[type="password"]'))`
+        : target;
+      annotated.push({ line: `await ${field}.fill(${credential});`, kind: "action", step });
     } else if (value && ["textbox", "searchbox"].includes(match.role)) {
+      lastHover = null;
       annotated.push({ line: `await ${target}.fill(${jsString(value)});`, kind: "action", step });
     } else {
       issue(number, "Use Enter for a text field or Choose for a native dropdown.");
     }
   }
 
+  checkSeen((steps || []).length);
   const lastPath = expectedPaths[expectedPaths.length - 1];
   if (lastPath && ![...asserted].some((item) => item.endsWith(lastPath) || lastPath.endsWith(item))) {
     annotated.push({
@@ -360,7 +453,7 @@ export function actionsFromWalk({ steps, screens, expected, checks }) {
     annotated.push({ line, kind: "visible", name: control.name });
   }
 
-  const assertions = annotated.filter((item) => item.kind === "url" || item.kind === "visible");
+  const assertions = annotated.filter((item) => item.kind === "url" || item.kind === "visible" || item.kind === "seen");
   for (const { number, step } of observations) {
     if (!assertions.some((item) => step.includes(item.name || item.path))) {
       issue(number, "No matching automated check. Check the expected results and collected controls.");
@@ -368,7 +461,7 @@ export function actionsFromWalk({ steps, screens, expected, checks }) {
   }
   return {
     lines: annotated.map((item) => item.line), gaps, sections: groupLines(annotated, notes, checks),
-    issues, hasStart: Boolean(firstUrl),
+    issues, hasStart: Boolean(firstUrl), hasLogin: loginFields.size === loginInputs.size,
     actions: annotated.filter((item) => item.kind === "action").length,
     assertions: assertions.length,
   };

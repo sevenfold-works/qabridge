@@ -41,8 +41,8 @@ function fieldText(fields, key) {
 
 export async function pullWorkItem({ parent, destination, org, project, id, env, fetch: fetchImpl, log }) {
   const target = destination || path.join(parent, String(id));
-  if (fs.existsSync(target) && missingFields(target).length === 0) {
-    log("The folder already has a description and acceptance criteria. Nothing was pulled.");
+  if (fs.existsSync(path.join(target, FILES.pbi)) || (fs.existsSync(target) && missingFields(target).length === 0)) {
+    log("The folder already has local PBI files. Nothing was pulled.");
     return { ok: false, reason: "present", destination: target };
   }
   const pat = env.AZURE_DEVOPS_READ_PAT;
