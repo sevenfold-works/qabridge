@@ -1,9 +1,21 @@
 node_modules/
 .DS_Store
 .env
+test-results/
+qa intro */
 pbi/**/*.zip
 pbi/**/*.webm
 pbi/**/*.har
 pbi/**/trace/
 pbi/**/runs/
 docs/
+pbi/pbi-777/
+pbi/pbi-*/pbi.txt
+pbi/pbi-*/screen-plan.json
+pbi/pbi-*/practice-reviews/
+pbi/pbi-*/.guide-*.tmp
+recordings/
+pbi/pbi-*/recording.json
+pbi/pbi-*/approved.json
+pbi/pbi-*/run-history.txt
+pbi/pbi-*/previous-*/
