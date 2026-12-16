@@ -1,10 +1,8 @@
 # qabridge
 
-One command turns a local PBI folder into a manual test case and a Playwright test.
+Start with a work item (PBI). QABridge suggests a checklist of screens to visit. You decide what belongs on the list.
 
-A manual tester starts with the [QA](#qa) section below.
-
-Azure DevOps is optional. When you use it, this command is the only caller, and it uses the REST API.
+The local guide takes any PBI from planning through screen confirmation, test review, runs and results. The sample Staff portal works offline; other applications open in a live browser window. The [terminal workflow](#each-time-you-run) remains available. Azure DevOps is optional. See the [design](DESIGN.md) for the guide and pilot plan.
 
 ## QA
 
@@ -23,9 +21,111 @@ npx playwright install chromium
 
 On macOS 12, install Chromium only. Do not install a newer Playwright than this project already has.
 
+### Record, then test (experimental branch)
+
+`npm start` opens **Record, then test**:
+
+1. **Record.** Optionally enter a starting address and a short note, then choose **Start recording**. A separate browser window opens with a fresh profile. Use the application normally, including Back and new tabs. Pause when needed. Close that window or press **Stop recording** when you're done. Every site in that window is recorded: page addresses without parameters, headings, and button, link and field names. Typed values, passwords and cookies are never saved. Recordings stay in `recordings/` on this computer. Each recording in the list has **Archive** and **Delete** (click twice each). Archive moves it to `recordings/archive/`, so you can put it back by hand. Delete erases it for good. PBIs built from either keep their steps. Recording doesn't need a PBI, so anyone (for example a business analyst) can do it, and one recording can be reused for many PBIs.
+2. **Paste the PBI.** Enter the number and the whole work item. Tick the recordings to use. To cover a gap, record just the missing part and tick it too. To change the saved PBI text, choose **Edit PBI text**. Creating the handoff then moves that PBI's earlier files, including the old text, into a `previous-…` folder, and Copilot must reply again.
+3. **Interpret.** Screens on the PBI's site are preselected. Untick anything unrelated, such as sign-in or email pages. **Create handoff.md** turns the recordings into numbered draft steps. Read it, confirm, copy it into Copilot, then paste Copilot's JSON reply and choose **Read reply**. Copilot only marks steps to leave out, suggests missing ones, and places each expected result after a step.
+4. **Review and approve.** You see the draft steps with Copilot's marks. Untick, move, edit or add steps; you own the final list. Replace any `<value>` with your test value. Under each step you also see the page the recording showed after it. Tick a heading to approve it as your own expected result; QABridge then adds an automated check for it. Unticked headings are listed in the test case as "seen when recorded" for information only. A page that opened in a new tab can't be checked by the script. **Build test case** writes the test case, the Azure DevOps CSV and the Playwright script without AI. Expected results must quote the PBI or come from you; anything else is dropped and listed under Gaps. Approve the case and script.
+5. **Run.** Runs the approved script. Change the steps or either file and you'll need to build and approve again. Earlier outputs for the same PBI are moved to `previous-<time>/`, not deleted.
+
+Sign-in fields use `${QA_USER_ID}` and `${QA_PASSWORD}`; a sign-in test prints no step text when it runs. Reproduce with `npm run test:flow`: it makes two recordings of a local test app, uses a reply written the way Copilot would answer, edits the steps, checks a clean pass and an intentional failure, then reruns.
+
+The checklist and the earlier Record & interpret screens are under **Advanced · Screen checklist**.
+
+### Earlier Record & Interpret trial
+
+`npm start` opens the guide. Paste a PBI or open one. The **offline Staff portal** and **live ParaBank demo** open on the recording path. If you saved a recording, open it directly. No screen confirmations are required. **Advanced · Use a screen checklist** opens the older guided path. Other sites and mixed destinations still use the checklist.
+
+**ParaBank:** Choose **Open PBI → 12926**, check the authorization box and choose **Start ParaBank recording**. This opens `https://parabank.parasoft.com/parabank/index.htm` directly. Use demo data only. Actions you perform on this site can change the demo account. To try navigation without signing in, open About Us, go Back and choose **Stop & interpret**.
+
+For checks like “When I click the Show history button, I should see the heading Past orders”, the guide can offer extra labels from the PBI. **Only opt in if every listed label is public**: those labels become available to the demo browser and can appear in the saved case. Leave it unchecked otherwise. The recorder still keeps a click with its label withheld. It does not collect typed values, paragraphs or URL parameters. The list of permitted pages does not change.
+
+Review **Recording limitations** separately from differences with the PBI. A missing click or unreadable heading is not a failed test. **Save manual case** keeps the journey and recognized checks locally. To add a reference later, choose **Open saved ParaBank case → Edit visit references**, select a recorded step and save. This keeps the old case file and does not turn missing evidence into a pass. It cannot recover events the old recorder missed. Check any unrecognized requirements in the original PBI.
+
+ParaBank recording has no AI export, generated script or automatic replay. The existing terminal sample is separate; running that sample can create an account and pay a bill.
+
+**Offline Staff portal:**
+
+1. Enter an unused PBI number and choose **Try an example**. Select **Hide Corrections during exploration** to demonstrate a defect.
+2. Choose **Start recording**. In the portal, sign in as sample staff and visit Reservations, Training and Reports. On Training, open and close account details. Use browser Back after each application. Sign out.
+3. Choose **Stop & interpret** in the guide. Check the visits on the left against the requirements on the right. A missing Corrections must still produce a check for Corrections. The sample does not say which account details to expect, so that check stays manual.
+4. Keep one test or choose **Use suggested split** and **Edit scenarios**. Change a visit assignment or mark a check manual as needed. Check the resulting test case. Missing transitions block approval; discard and repeat the visit if needed.
+5. **Approve and save** saves the reviewed version without running it. Choose **Run & results**. The portal normally has four options; **Practice a failure** removes Corrections for that run. Rerun without the defect. After restarting, choose **Open PBI → Open approved recording**.
+
+No AI is required. The optional handoff contains the PBI, check numbers and selected observations. Inspect it before allowing clipboard copy. Use only an approved tool. Pasted suggestions can group checks, link them to events and ask questions; they cannot supply code, actions, expected values or approval.
+
+**Staff portal limits:** local rules cover the sample portal, not general business language. It captures tab changes and certain test-data references in technical tests, but only single-tab link/button actions and Back/Forward are replayed. Unrecognized actions, embedded frames and missing transitions are gaps. Pausing stops collection; navigating while paused can leave a gap. No real sign-in, traces, screenshots, video or Azure uploads are involved in the offline trial.
+
+**Local data:** discard drops the unsaved recording, not the PBI draft. Raw events are not written to disk. Approved journeys, test cases, scripts and history stay under `pbi/pbi-<number>/practice-reviews/` until removed. Keep this folder private. To retire a trial, close the guide and remove only its dedicated synthetic PBI folder after checking that nothing there is needed. This also removes its draft and run history.
+
+**Reproduce:** `npm run test:record` uses a temporary project, exercises both portal variants, checks approval and restart, and runs the exported file against both versions. Use `npm run test:record -- --compare --repeat` to include the original guided route and ten clean executions. `npm test` covers recorder edge cases, interpretation and existing workflows. Script timings are not measurements of tester effort.
+
+### Plan your screens
+
+```bash
+npm start
+```
+
+1. Choose **Open PBI** to continue saved work. For a new PBI, enter its number and paste the description and acceptance criteria together on the left. **Try an example** fills in sample text.
+2. If recording is offered, choose **Advanced · Use a screen checklist**. Review the suggested screens on the right. Click a name to change it. Use the arrows to reorder screens, **×** to remove one, or **Add screen** for anything missing. After you edit the list, changes to the PBI won't replace your work. Choose **Review new suggestions** to add more.
+3. For a simple PBI, choose **Save checklist**. For several goals, try **Organize scenarios** first. Saving sets the screen order for the next manual visit. It does not open the application or run a test. Close the guide before using the next command in the same terminal.
+
+The guide uses local rules, not AI. It saves drafts once you enter a new number and some text. If you enter the number last, press Enter. Wait for **Saved locally** before closing. Reopen with `npm start` and **Open PBI**.
+
+New work items use `pbi.txt`. Older two-file PBIs and PBIs with existing test files keep their original text read-only in the guide. You can still edit their checklists. Don't paste passwords or personal data.
+
+### Organize scenarios (optional)
+
+Try the example with a new PBI number. Choose **Organize scenarios**, then **Reservations**. The right side shows the checks, how to start this scenario on its own and which screens it uses.
+
+- The guide looks for acceptance criteria, numbered items and different conditions. Without a separate acceptance criteria section, it uses the whole PBI. Review the suggestions against the original wording.
+- Rename, split, merge or reorder scenarios. Use **Change checks** and **Change screens** to share a check or screen across scenarios. For example, each application can have the same check for returning to the list.
+- Give each scenario a starting point, at least one check and at least one screen. Assign every check to at least one scenario before saving the separate plan. Incomplete drafts still save locally.
+- **Keep one test** sets the split aside. Switch back to **Organize scenarios** to restore it. If you edit the PBI, review new or changed checks and any affected starting points.
+
+In practice mode the guide can generate a separate test for each scenario with automated checks. The terminal workflow still uses the full screen checklist and generates one test.
+
+### Confirm screens
+
+1. Run `npm start`, save a checklist, then choose **Confirm screens**. For an offline try, enter an unused PBI number and choose **Try an example** first.
+2. A second Chromium window opens. The sample Staff portal needs no credentials. For any other PBI, that window is a normal browser — go to each real page yourself.
+3. Select a checklist item on the left. When the page looks right, choose **Confirm screen**. Use **Not this screen**, Back, Forward, Refresh or type an address and choose **Go** when you need to correct course.
+4. **Skip for now** leaves the screen open for review. You can return to it, undo a confirmation or confirm it again. If you organized scenarios, use the filter on the left. A shared screen needs one confirmation.
+
+To try a dialog without an address change on the sample portal, add **Account details** to the checklist after **Training**. On Training, choose **View account details**. The heading changes while the address stays the same.
+
+Confirmations stay in `screen-plan.json`. For real applications they also write `screens.json` so the terminal workflow can continue from the same visit. Nothing is sent to Copilot and nothing counts as a test result until you review and run. Wait for **Saved locally** before closing. Reopen the PBI and choose **Confirm screens** to resume.
+
+### Review a practice test
+
+1. Confirm every screen, then choose **Review test**. To try this offline, use **Try an example** on a new PBI and keep the sample wording. Choose **Use sample reply** in the review.
+2. To use your approved work Copilot instead, read the preview first. It includes the PBI, assigned checks, starting points and confirmed controls. **Copy instructions** puts that text on the clipboard. You decide what to paste into Copilot. QABridge does not send it.
+3. Paste the complete reply and choose **Review reply**. Use **Test case**, **Original PBI** and **Code** to compare the proposed checks with your requirements. Missing checks or unsupported steps block approval. **Manual** means a person still needs to check it, even if the script passes.
+4. **Approve and save** writes a separate `case.md` and, when there are automated checks, `practice.spec.ts` under `pbi/pbi-<number>/practice-reviews/<version>/`. It does not run the test. Edited copies are kept. Reopen the same PBI and choose **Review test** to see the last valid reply for that plan.
+
+The guide accepts structured replies, not scripts. Its practice format uses numbered scenarios and checks. Use the instructions shown in the guide, not the terminal’s `copilot-reply.json` format.
+
+### Run a practice test
+
+1. After approval, choose **Run & results**. Next time, use `npm start` → **Open PBI** → **Run & results**. You don’t need another Copilot reply.
+2. Run all scenarios or tick just the ones you want. The right pane shows the current step, page heading and visible options. **Pause** takes effect between steps. **Resume** continues and **Stop** ends the run.
+3. Select a scenario name and a step to compare what you expected with what appeared. A failed step skips the rest of that scenario. Other selected scenarios still run, each in a fresh browser session. **Manual** checks still need a person.
+4. Choose **Rerun failed** or **Run again**. **Run history** keeps the results for this approved version in its local folder. A rerun does not replace earlier results.
+
+To try a failure, select **Practice a failure** before running the sample Reports scenario. The portal hides **Corrections** for that run only. Inspect the missing option, then choose **Rerun failed** with the box cleared.
+
+The guide runs the approved steps that generated `practice.spec.ts`, not code pasted into the guide or edited on disk. If the saved case or script changes, the guide keeps your files and asks you to review again before running.
+
 ### Check a Windows PC before testing an application
 
 Use the project folder in Command Prompt or a terminal. No coding assistant or Azure connection is needed for these checks.
+
+Run `npm run test:guide` to try editing, saving and reopening a sample checklist and its scenarios in Chromium. It uses a temporary folder, not your PBIs.
+
+Run `npm run test:visit -- --headed` to check the practice visit with two visible windows. Use `npm run test:visit` to run the same workflow in the background. Use `npm run test:run` after that when you also want pause, stop, the Reports failure practice, reruns and saved history. These checks use a sample reply and run the five generated tests in a temporary project. They don’t contact Copilot.
 
 ```bash
 npm run test:local
@@ -33,7 +133,7 @@ node src/cli.js 12926 --check
 node src/cli.js 9000 --check
 ```
 
-1. `test:local` starts a temporary example on this PC, collects controls in Chromium, uses a fixed reply and runs the generated test. It types **North**, clicks **Save** and checks **Saved**. If this fails, note the stage that stopped. It does not use a customer app or test corporate sign-in.
+1. `test:local` starts a temporary example on this PC, collects controls in Chromium, uses a fixed reply and runs the generated test. It fills two sign-in fields with random test values, types **North**, clicks **Save** and checks **Saved**. It also forces a failure and checks that neither value appears in the saved files or logs. It does not use a customer app or test corporate sign-in.
 2. `12926 --check` rebuilds the supplied ParaBank sample in memory. Expect 30 actions, 22 automated checks and 0 unresolved steps. It does **not** visit ParaBank. Running the real sample again opens a demo account and pays a demo bill.
 3. Replace `9000` with your own PBI number. `--check` works even with `result.txt`. It reports counts, step numbers and whether the saved test matches a fresh build. It does not change files, open the browser or print the steps, addresses or typed values.
 
@@ -43,12 +143,14 @@ Use approved synthetic test data. Keep company files, real credentials and sign-
 
 ### What you start with
 
-Two files, in `pbi/pbi-123`:
+For a new PBI, paste the entire work item into one plain text file, such as `pbi/pbi-9000/pbi.txt`. Include what to test and how to tell it worked. No headings or special format are required. Use your own PBI number.
+
+Existing folders and Azure DevOps imports can still use two files:
 
 - `description.txt` — what the PBI asks for
 - `acceptance-criteria.txt` — the sentences that say how you know it worked
 
-You can type them, or pull them from Azure DevOps. If either one is missing or blank, the command stops and names the gap.
+Choose one format per folder. If both formats are present, move the unused files **outside** the PBI folder before continuing. Extra text files in the folder can be included in the Copilot handoff.
 
 ### Each time you run
 
@@ -58,15 +160,46 @@ node src/cli.js 123
 
 Replace `123` with your PBI number. One run does the next missing step. When it finishes, run it again.
 
-1. **Collect controls.** The command lists the screens named in the acceptance criteria. A browser opens. After each address change, wait for the terminal to report the number of controls before moving on or closing the browser. The visit collects buttons, links, fields and headings, including test ids. It does not record a test. Controls that appear without an address change can be missed. Review the handoff.
+1. **Collect controls.** The command lists your reviewed checklist if the PBI still matches it. Otherwise it looks for screens in the work item. A browser opens. After each address change, wait for the terminal to report the number of controls before moving on or closing the browser. If a link opens a new tab, keep working in that tab; the visit follows it. Close every tab when you are finished. The visit collects buttons, links, fields and headings, including test ids. It does not record a test. Controls that appear without an address change can be missed. Review the handoff.
 2. **Handoff.** The next run writes `handoff.md`. That file already includes the control list. Give Copilot that file only. Do not also attach `screens.json`, a trace, a video, or a screenshot. A name in square brackets, such as `[login-button]`, is the test id.
-3. **Reply.** Save Copilot's answer in the same folder as `copilot-reply.json`. The command does not write this file. Name each control with the test id from the handoff, as in `Click Login [login-button]`. Put a real value in a type step, such as `Enter secret_sauce in Password [password]`. "A valid username" is not a value the command will type. An expected result must be a sentence from the description or the acceptance criteria (`"source": "pbi"`), or a sentence you wrote yourself (`"source": "person"`). Do not use words you only saw on the screen.
+3. **Reply.** Save Copilot's answer in the same folder as `copilot-reply.json`. The command does not write this file. Name each control with the test id from the handoff, as in `Click Login [login-button]`. Use a specific test value, such as `Enter North in Region [region]`. For the browser Back button, write `Click the browser's Back button.` For a hover menu, write a Hover step first, such as `Hover over the Programs link.`, then the Click. For sign-in use the placeholders below. An expected result must be a sentence from the description or the acceptance criteria (`"source": "pbi"`), or a sentence you wrote yourself (`"source": "person"`). Do not use words you only saw on the screen.
 4. **Case and test.** The next run writes `case.md` and `123.spec.ts`. Read `case.md`. That is the manual case. The test is written from your reply and the collected test ids. Each expected sentence sits above the lines that carry it out. A page address that ends in `.html` or `.htm` is checked. A heading named in that sentence is checked when it was collected. If a typed value or a control is missing, `case.md` lists the gap.
 5. **Run.** The next run runs the test and writes `result.txt`.
 
 After `result.txt` exists, another run says the folder is complete.
 
 For a new visit, you get `case.md` but no test if a step cannot be matched, no expected result survives or nothing can be checked automatically. Read **Gaps**, correct the inputs and run again. A page that only needs a visibility check can have an empty `steps` list. A test that only opens a page cannot be run by this command.
+
+### Sign in without saving credentials
+
+Use an approved test account. Put `${QA_USER_ID}` and `${QA_PASSWORD}` in the PBI, never their values. The first browser visit is still manual. Wait for the sign-in controls to be collected before signing in. Check the collected addresses and labels for personal information before sharing the handoff.
+
+Use two separate steps in `copilot-reply.json`. Replace the example field names and ids with the ones in your handoff:
+
+```json
+[
+  "Enter ${QA_USER_ID} in Email [email].",
+  "Enter ${QA_PASSWORD} in Password [password].",
+  "Click the Sign in button."
+]
+```
+
+The generator accepts only these two placeholders as complete input values. Each field must come from a single HTTPS site or a local test server. Review the sign-in site and fields in the generated test before running it.
+
+Set the variables in the same terminal **only for the run step**. On macOS with zsh, these prompts hide both answers and keep them out of command history. Replace `777` with your PBI number:
+
+```zsh
+(
+  read -rs 'QA_USER_ID?User ID: ' || exit 1
+  echo
+  read -rs 'QA_PASSWORD?Password: ' || exit 1
+  echo
+  export QA_USER_ID QA_PASSWORD
+  node src/cli.js 777
+)
+```
+
+The variables set inside the parentheses go away when the command finishes. No `.env` file is needed. A missing value stops the run before navigation. For these tests the command blocks `--screenshot`, disables video and traces, and suppresses raw Playwright output. It still reports pass or fail. While it runs you may see no step text for up to about 2 minutes. Use `--headed` to watch the browser. The test does not handle additional sign-in challenges.
 
 ### Fiori
 
@@ -152,8 +285,10 @@ node src/cli.js 123 --screenshot
 
 | File | What it is |
 | --- | --- |
+| `pbi.txt` | Whole work item, in place of the two files below |
 | `description.txt` or `description.html` | PBI description |
 | `acceptance-criteria.txt` or `acceptance-criteria.html` | Acceptance criteria |
+| `screen-plan.json` | Local checklist and optional scenario plan, not evidence of a visit |
 | `screens.json` | Controls collected on the visit |
 | `handoff.md` | The only file you give to Copilot |
 | `copilot-reply.json` | Copilot's reply, saved by you |
@@ -166,7 +301,7 @@ node src/cli.js 123 --screenshot
 
 An older folder may still contain `clicks.spec.ts`. That file is the previous click script. A new visit uses `screens.json` instead. Other `.txt` notes in the folder are copied into the handoff. The visit itself does not take a screenshot.
 
-If the description or the acceptance criteria are missing or blank, the command names the gap and stops.
+The command stops if `pbi.txt` is blank or if the separate format is missing either field. For a single file, check that you included the expected results yourself.
 
 ## Copilot
 
