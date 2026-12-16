@@ -294,6 +294,120 @@ test("hover then click the same name uses the dropdown item", () => {
 });
 
 
+test("a PBI section is checked on the page its step reached, inline before going back", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [
+      { url: "https://gov.test/", controls: [
+        { role: "link", name: "Parent & Families" },
+      ] },
+      { url: "https://gov.test/parents", controls: [
+        { role: "heading", name: "Parents & Families" },
+        { role: "heading", name: "Handbooks" },
+      ] },
+    ] },
+    steps: [
+      "Open https://gov.test/.",
+      "Click the Parent & Families link.",
+      "Go back.",
+    ],
+    landings: [
+      { step: 1, url: "https://gov.test/" },
+      { step: 2, url: "https://gov.test/parents" },
+      { step: 3, url: "https://gov.test/" },
+    ],
+    anchored: [{ step: 2, text: "parent and families :Handbooks" }],
+    expected: ["parent and families :Handbooks"],
+  });
+  assert.deepEqual(result.issues, []);
+  const clickAt = result.lines.findIndex((line) => line.includes("Parent & Families") && line.includes("click"));
+  const checkAt = result.lines.findIndex((line) => line.includes("Handbooks"));
+  const backAt = result.lines.indexOf("await page.goBack();");
+  // The section check runs right after its click and before going back.
+  assert.equal(checkAt, clickAt + 1);
+  assert.ok(checkAt < backAt);
+  assert.match(result.lines.join("\n"), /getByRole\('heading', \{ name: 'Handbooks' \}\)/);
+});
+
+test("a menu-lists requirement checks each named item on the page the step opened, matched tolerantly", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [
+      { url: "https://gov.test/", controls: [
+        { role: "link", name: "Parents" },
+        { role: "link", name: "Parent & Families" },
+        { role: "link", name: "Military Career Information" },
+        { role: "link", name: "Senate Youth Scholarship Program" },
+      ] },
+    ] },
+    steps: [
+      "Open https://gov.test/.",
+      "Hover over the Parents link.",
+      "Click the Parents link.",
+    ],
+    // The click opens a submenu without navigating, so the step stays on the same page.
+    landings: [
+      { step: 1, url: "https://gov.test/" },
+      { step: 2, url: "https://gov.test/" },
+      { step: 3, url: "https://gov.test/" },
+    ],
+    anchored: [{ step: 3, text: "parent and families, military career information, senate youth scholarship program menus are listed" }],
+    expected: ["parent and families, military career information, senate youth scholarship program menus are listed"],
+  });
+  assert.deepEqual(result.issues, []);
+  const script = result.lines.join("\n");
+  // "parent and families" matches "Parent & Families" despite & vs and and the casing.
+  assert.match(script, /getByRole\('link', \{ name: 'Parent & Families', exact: true \}\)\)\.toBeVisible/);
+  assert.match(script, /getByRole\('link', \{ name: 'Military Career Information', exact: true \}\)\)\.toBeVisible/);
+  assert.match(script, /getByRole\('link', \{ name: 'Senate Youth Scholarship Program', exact: true \}\)\)\.toBeVisible/);
+  // The top-level "Parents" link is not one of the listed items, so it is not asserted.
+  assert.equal(/name: 'Parents', exact: true \}\)\)\.toBeVisible/.test(script), false);
+});
+
+test("a new-tab link is opened in its own tab, checked there, and its compensating go-back is dropped", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [
+      { url: "https://gov.test/", controls: [
+        { role: "link", name: "Parent & Families" },
+        { role: "link", name: "School Report Cards" },
+      ] },
+      { url: "https://gov.test/parents", controls: [
+        { role: "heading", name: "Handbooks" },
+      ] },
+      { url: "https://cards.gov.test/", controls: [
+        { role: "heading", name: "State Level Reports" },
+      ] },
+    ] },
+    steps: [
+      "Open https://gov.test/.",
+      "Click the Parent & Families link.",
+      "Go back.",
+      "Click the School Report Cards link.",
+      "Go back.",
+    ],
+    landings: [
+      { step: 1, url: "https://gov.test/" },
+      { step: 2, url: "https://gov.test/parents" },
+      { step: 3, url: "https://gov.test/" },
+      { step: 4, url: "https://cards.gov.test/", newTab: true },
+      { step: 5, url: "https://gov.test/" },
+    ],
+    anchored: [
+      { step: 2, text: "parent and families :Handbooks" },
+      { step: 4, text: "school report cards :State Level Reports" },
+    ],
+    expected: ["parent and families :Handbooks", "school report cards :State Level Reports"],
+  });
+  assert.deepEqual(result.issues, []);
+  const script = result.lines.join("\n");
+  // The second tab is captured, checked in that tab, then closed.
+  assert.match(script, /const tab1Open = page\.context\(\)\.waitForEvent\('page'\);/);
+  assert.match(script, /const tab1 = await tab1Open;/);
+  assert.match(script, /await tab1\.waitForLoadState\(\);/);
+  assert.match(script, /await expect\(tab1\.getByRole\('heading', \{ name: 'State Level Reports' \}\)\)\.toBeVisible\(\);/);
+  assert.match(script, /await tab1\.close\(\);/);
+  // The main page never moved, so only the first go-back (after a same-tab click) is kept.
+  assert.equal(result.lines.filter((line) => line === "await page.goBack();").length, 1);
+});
+
 test("parenthetical notes do not break Assessments matching", () => {
   const result = actionsFromWalk({
     screens: { screens: [{ url: "https://example.test/apps", controls: [

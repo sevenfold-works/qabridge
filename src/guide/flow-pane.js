@@ -216,7 +216,7 @@ function stepItem(step) {
     tick.disabled = Boolean(lands.newTab);
     const words = document.createElement("span");
     words.textContent = lands.newTab
-      ? `Seen when recorded: heading "${lands.heading}" in a new tab. The script uses one tab, so check this one by hand.`
+      ? `Seen when recorded: heading "${lands.heading}" in a new tab. The test opens that tab and checks any section your PBI names there.`
       : `Seen when recorded: heading "${lands.heading}". Tick to check it as an expected result.`;
     seen.append(tick, words);
     li.append(seen);

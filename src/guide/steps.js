@@ -182,6 +182,9 @@ export function composeReply(reply, plan) {
     title: reply.title, preconditions: reply.preconditions,
     seen,
     steps: final.map(step => step.text),
+    // The page each kept step ended on. A click that opens a submenu stays on the same page,
+    // so fall back to where the step happened when it did not navigate.
+    landings: final.map((step, index) => ({ step: index + 1, url: step.lands?.url || step.url || "", newTab: Boolean(step.lands?.newTab) })),
     expectedResults: (Array.isArray(reply.expectedResults) ? reply.expectedResults : [])
       .map(item => ({ text: item?.text, source: item?.source, step: position(item) })),
     checks: reply.checks, gaps: reply.gaps,

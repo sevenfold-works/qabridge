@@ -4,22 +4,22 @@ function jsString(value) {
   return `'${String(value).replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\r/g, "\\r").replace(/\n/g, "\\n")}'`;
 }
 
-function visibleLine(control) {
+function visibleLine(control, pageVar = "page") {
   if (control.role === "heading") {
-    return `await expect(page.getByRole('heading', { name: ${jsString(control.name)} })).toBeVisible();`;
+    return `await expect(${pageVar}.getByRole('heading', { name: ${jsString(control.name)} })).toBeVisible();`;
   }
-  if (control.testId) return `await expect(${locator(control)}).toBeVisible();`;
+  if (control.testId) return `await expect(${locator(control, pageVar)}).toBeVisible();`;
   if (!control.role) return "";
-  return `await expect(page.getByRole(${jsString(control.role)}, { name: ${jsString(control.name)}, exact: true })).toBeVisible();`;
+  return `await expect(${pageVar}.getByRole(${jsString(control.role)}, { name: ${jsString(control.name)}, exact: true })).toBeVisible();`;
 }
 
-function locator(control) {
+function locator(control, pageVar = "page") {
   const id = jsString(control.testId);
-  if (control.testAttr === "data-testid") return `page.getByTestId(${id})`;
-  if (control.testAttr === "id") return `page.locator(${jsString(`[id="${control.testId}"]`)})`;
-  if (control.testAttr === "name") return `page.locator(${jsString(`[name="${control.testId}"]`)})`;
-  if (control.testAttr === "id-suffix") return `page.locator(${jsString(`[id$="--${control.testId}"]`)})`;
-  return `page.locator(${jsString(`[data-test="${control.testId}"]`)})`;
+  if (control.testAttr === "data-testid") return `${pageVar}.getByTestId(${id})`;
+  if (control.testAttr === "id") return `${pageVar}.locator(${jsString(`[id="${control.testId}"]`)})`;
+  if (control.testAttr === "name") return `${pageVar}.locator(${jsString(`[name="${control.testId}"]`)})`;
+  if (control.testAttr === "id-suffix") return `${pageVar}.locator(${jsString(`[id$="--${control.testId}"]`)})`;
+  return `${pageVar}.locator(${jsString(`[data-test="${control.testId}"]`)})`;
 }
 
 function actionTarget(control) {
@@ -132,9 +132,11 @@ function bestIndex(needle, hays, unique) {
 
 function groupLines(annotated, expected, checks) {
   const notes = expected || [];
-  const owners = annotated.map(() => -1);
+  // A line may already know its expected result (an anchored check); otherwise guess below.
+  const owners = annotated.map((item) => (Number.isInteger(item.own) ? item.own : -1));
   const unique = uniqueWords(notes);
   annotated.forEach((item, index) => {
+    if (owners[index] >= 0) return;
     if (item.kind === "url") {
       const hits = notes
         .map((note, noteIndex) => (note.includes(item.path) ? noteIndex : -1))
@@ -199,7 +201,7 @@ function groupLines(annotated, expected, checks) {
   return sections.map((section) => ({ comments: section.comments, lines: section.lines }));
 }
 
-export function actionsFromWalk({ steps, screens, expected, checks, seen = [] }) {
+export function actionsFromWalk({ steps, screens, expected, checks, seen = [], landings = [], anchored = [] }) {
   const { pages, controls, byId } = indexControls(screens);
   const loginFields = new Set();
   const annotated = [];
@@ -289,8 +291,57 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [] })
   }
 
   let lastHover = null;
+  // A click that opens a second tab, and the go-back that was recorded to compensate for it.
+  let tabCount = 0;
+  let skipNextBack = false;
   // Headings the tester approved from the recording. Each is checked right after its step.
   const approved = new Map((seen || []).filter((item) => Number.isInteger(item?.step) && String(item.heading || "").trim()).map((item) => [item.step, String(item.heading).trim()]));
+  // The page each step reached, and the PBI sentences the tester anchored to that step.
+  const landingByStep = new Map((landings || []).filter((item) => Number.isInteger(item?.step)).map((item) => [item.step, item]));
+  const sectionsByStep = new Map();
+  // Which expected result each step belongs to, so its checks sit under the right comment.
+  const noteIndexByStep = new Map();
+  for (const item of anchored || []) {
+    if (!Number.isInteger(item?.step) || !item.text) continue;
+    sectionsByStep.set(item.step, [...(sectionsByStep.get(item.step) || []), item.text]);
+    const idx = notes.indexOf(item.text);
+    if (idx >= 0 && !noteIndexByStep.has(item.step)) noteIndexByStep.set(item.step, idx);
+  }
+  function pageForUrl(url) {
+    return pages.find((page) => page.url === url) || pageForPath(pagePath(url));
+  }
+  // Compare names tolerantly: ignore case, treat "&" and "and" alike, drop other punctuation,
+  // and pad with spaces so a name only matches on whole-word boundaries.
+  function normName(text) {
+    return ` ${String(text || "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim()} `;
+  }
+  // A control is checked only if the PBI sentence for this step names it (after the tolerant
+  // compare above) and it was collected on the page the step ended on. Missing names stay gaps.
+  // `pageVar` is "page" for the same tab, or the variable name of a captured new tab.
+  function assertSections(number, pageVar = "page") {
+    const landed = landingByStep.get(number);
+    const texts = sectionsByStep.get(number);
+    if (!landed || !landed.url || !texts || !texts.length) return 0;
+    const target = pageForUrl(landed.url);
+    if (!target) return 0;
+    const blob = normName(texts.join(" "));
+    const landingHeading = approved.get(number);
+    let added = 0;
+    for (const control of target.controls || []) {
+      const name = control.name || "";
+      if (name.length < 4 || name === landingHeading) continue;
+      if (!["heading", "link", "button", "switch", "tab"].includes(control.role) && !control.testId) continue;
+      if (!blob.includes(normName(name))) continue;
+      const line = visibleLine(control, pageVar);
+      if (!line) continue;
+      const key = `${pageVar === "page" ? "" : `${pageVar}\n`}${control.role}\n${name}`;
+      if (seenVisible.has(key)) continue;
+      seenVisible.add(key);
+      annotated.push({ line, kind: "visible", name, own: noteIndexByStep.get(number) });
+      added += 1;
+    }
+    return added;
+  }
   function checkSeen(number) {
     const name = approved.get(number);
     if (!name) return;
@@ -303,6 +354,9 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [] })
   for (const [index, step] of (steps || []).entries()) {
     const number = index + 1;
     if (number > 1) checkSeen(number - 1);
+    // Only the step straight after a new-tab click is a candidate to drop.
+    const skipBack = skipNextBack;
+    skipNextBack = false;
     const ids = controlIds(step);
     const opening = step.match(/^open\s+(https?:\/\/\S+?)\.?$/i)?.[1];
     if (opening) {
@@ -313,6 +367,7 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [] })
       }
       annotated.push({ line: `await page.goto(${jsString(opening)});`, kind: "action", step });
       lastHover = null;
+      assertSections(number);
       continue;
     }
     if (/<value>/i.test(step)) {
@@ -336,6 +391,8 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [] })
     // Browser chrome is not a collected control. Match the same wording the handoff uses.
     if (/^(?:on .+?,\s*)?(?:(?:click|press|use|select)\s+(?:on\s+)?(?:the\s+)?)?(?:browser'?s?\s+)?back(?:\s+button)?(?:\s+in\s+the\s+browser)?\.?$/i.test(bare) ||
         /^(?:on .+?,\s*)?(?:go|navigate|return)\s+back(?:\s+(?:in\s+the\s+browser|to\s+the\s+(?:previous|home)\s+page|using\s+the\s+browser(?:'s)?\s+back\s+button))?\.?$/i.test(bare)) {
+      // After a new-tab click the main page never moved, so this go-back would land on the wrong page.
+      if (skipBack) continue;
       annotated.push({ line: "await page.goBack();", kind: "action", step });
       continue;
     }
@@ -394,16 +451,33 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [] })
       const homes = id ? [...new Set(matches.map((item) => item.url))]
         : pages.filter((page) => page.controls?.some((item) =>
           item.role === match.role && item.name === match.name)).map((page) => page.url);
-      if (homes.length === 1) assertPath(pagePath(homes[0]));
       // After hovering ADEConnect, click the open menu entry (usually the last match).
       const menuItem = lastHover && lastHover === match.name.toLowerCase();
       lastHover = null;
-      annotated.push({
-        line: menuItem ? `await clickNavOrMenu(${jsString(match.name)});` : `await ${target}.click();`,
-        kind: "action",
-        step,
-      });
-      assertAfterClick(step, match);
+      const clickCall = menuItem ? `clickNavOrMenu(${jsString(match.name)})` : `${target}.click()`;
+      if (landingByStep.get(number)?.newTab) {
+        // The link opens a second tab. Capture it, check it there, then close it.
+        const tab = `tab${(tabCount += 1)}`;
+        annotated.push({ line: `const ${tab}Open = page.context().waitForEvent('page');`, kind: "guard" });
+        annotated.push({ line: `await ${clickCall};`, kind: "action", step });
+        annotated.push({ line: `const ${tab} = await ${tab}Open;`, kind: "guard" });
+        annotated.push({ line: `await ${tab}.waitForLoadState();`, kind: "guard" });
+        const added = assertSections(number, tab);
+        annotated.push({ line: `await ${tab}.close();`, kind: "guard" });
+        if (!added && sectionsByStep.has(number)) {
+          gaps.push(`Step ${number} opens a new tab, but its required section was not captured there. Record that page again so the check can be added.`);
+        }
+        skipNextBack = true;
+      } else {
+        if (homes.length === 1) assertPath(pagePath(homes[0]));
+        annotated.push({
+          line: menuItem ? `await clickNavOrMenu(${jsString(match.name)});` : `await ${target}.click();`,
+          kind: "action",
+          step,
+        });
+        assertAfterClick(step, match);
+        assertSections(number);
+      }
     } else if (chosen && match.role === "combobox") {
       lastHover = null;
       annotated.push({ line: `await ${target}.selectOption({ label: ${jsString(chosen)} });`, kind: "action", step });

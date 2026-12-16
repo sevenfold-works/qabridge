@@ -73,11 +73,14 @@ export function prepareCase(folder, secrets = [], given = null) {
   const dropped = [];
   const expected = [];
   const placed = [];
+  // Expected results that name a step, used to check a section on the page that step reached.
+  const anchored = [];
   for (const item of asList(reply.expectedResults)) {
     const result = keepItem(item, pbiText);
     if (result.keep) {
       expected.push(result.text);
       placed.push({ text: result.text, step: item.step });
+      if (Number.isInteger(item.step)) anchored.push({ text: result.text, step: item.step });
     }
     else if (result.text) dropped.push("Dropped an expected result that did not come from the PBI text or the person.");
   }
@@ -96,9 +99,6 @@ export function prepareCase(folder, secrets = [], given = null) {
   const extra = approved.map((item) => `After ${after(item)}, the page shows the heading ${item.heading}. (Seen when recorded and approved by the tester.)`);
   for (const item of approved) placed.push({ text: extra[approved.indexOf(item)], step: item.step });
   const gaps = [...asList(reply.gaps).map((gap) => normalize(gap)).filter(Boolean), ...dropped];
-  for (const item of seen.filter((item) => item.newTab)) {
-    gaps.push(`${after(item)} opens a page in a new tab (${item.heading}). The script uses one tab, so it can't check that page. Check it by hand.`);
-  }
   if (expected.length === 0 && extra.length === 0) gaps.unshift(BLOCKED);
   const screenFile = path.join(folder, FILES.screens);
   const clickFile = path.join(folder, FILES.clicks);
@@ -114,7 +114,7 @@ export function prepareCase(folder, secrets = [], given = null) {
   let reason = "";
   if (rawScreens) {
     const screens = parseScreens(rawScreens);
-    const built = actionsFromWalk({ steps, screens, expected, checks, seen: approved });
+    const built = actionsFromWalk({ steps, screens, expected, checks, seen: approved, landings: asList(reply.landings), anchored });
     actions = built.lines;
     sections = built.sections;
     summary = {
