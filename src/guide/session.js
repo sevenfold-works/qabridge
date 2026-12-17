@@ -191,7 +191,11 @@ export function createSession(browser) {
 
   function schedule(page, delay = 700) {
     clearTimeout(timers.get(page));
-    timers.set(page, setTimeout(() => snapshot(page).catch(() => {}), delay));
+    timers.set(page, setTimeout(() => {
+      snapshot(page).catch(() => {});
+      // A slow page can draw its heading after the first look.
+      timers.set(page, setTimeout(() => snapshot(page).catch(() => {}), 1500));
+    }, delay));
   }
 
   function watch(page) {
@@ -237,6 +241,15 @@ export function createSession(browser) {
       }
       event.url = cleanUrl(page.url()) ?? "";
       push(page, type, event);
+      // The next page can load before a snapshot of this one. Keep the control that was used.
+      if (event.url && event.name) {
+        const control = { role: event.role || "button", name: event.name };
+        if (event.testId) {
+          control.testId = event.testId;
+          if (event.testAttr) control.testAttr = event.testAttr;
+        }
+        remember(event.url, [control]);
+      }
       if (type !== "fill" && type !== "select") schedule(page, 900);
     });
     await context.addInitScript({ content: `(() => { const mainHeading = ${mainHeading}; (${listen})(); })();` });

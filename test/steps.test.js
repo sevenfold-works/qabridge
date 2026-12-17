@@ -56,6 +56,22 @@ test("draft steps follow what the tester did, per recording, on kept screens onl
   assert.doesNotMatch(text, /Private|help\.example/);
 });
 
+test("a click is kept when the page changed before its controls were saved", () => {
+  const url = `${app}/Apps`;
+  const merged = mergeRecordings([{
+    screens: [{ url, controls: [] }],
+    events: [
+      { type: "click", role: "link", name: "Post School Outcomes Survey - 2.0 (Test)", url },
+    ],
+  }]);
+  const built = actionsFromWalk({
+    steps: [`Open ${url}.`, "Click the Post School Outcomes Survey - 2.0 (Test) link."],
+    screens: { screens: merged.screens },
+  });
+  assert.deepEqual(built.issues, []);
+  assert.match(built.lines.join("\n"), /getByRole\('link', \{ name: 'Post School Outcomes Survey - 2\.0 \(Test\)'/);
+});
+
 test("a numbered PBI gets its own sign-in placeholders in the draft", () => {
   const steps = draftSteps([first], keep, "7900").map(s => s.text);
   assert.ok(steps.includes("Enter ${QA_USER_ID_7900} in Username [username]."));
