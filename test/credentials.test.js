@@ -45,6 +45,10 @@ test("handoff and case keep placeholders, and only the running test resolves the
     assert.ok(text.includes("${QA_PASSWORD}"));
   }
   const spec = read(folder, "777.spec.ts");
+  assert.match(spec, /function noteStep/);
+  assert.match(spec, /noteStep\(1\)/);
+  assert.match(spec, /noteStep\(3\)/);
+  assert.match(spec, /String\(n\) \+ '\\n'/);
   assert.match(spec, /process\.env\.QA_USER_ID/);
   assert.match(spec, /process\.env\.QA_PASSWORD/);
   assert.match(spec, /process\.env\.PLAYWRIGHT_NO_COPY_PROMPT = '1'/);

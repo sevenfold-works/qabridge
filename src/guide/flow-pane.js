@@ -302,6 +302,8 @@ el("flow-number").onchange = async () => {
   else el("flow-text").readOnly = false;
   for (const step of ["step-handoff", "step-review", "step-run"]) show(step, false);
   el("flow-reply").value = "";
+  el("show-steps").hidden = true;
+  if (el("step-progress").open) el("step-progress").close();
   draw(state);
 };
 
@@ -380,13 +382,58 @@ el("flow-approve").onclick = () => perform(async () => {
   el("step-run").scrollIntoView({ block: "start" });
 });
 
+const markFor = { pass: "✓", fail: "✕", now: "●", wait: "○" };
+const wordFor = { pass: "passed", fail: "failed", now: "running", wait: "not run yet" };
+
+function paintSteps(view) {
+  const steps = view.steps || [];
+  el("step-progress-list").replaceChildren(...steps.map(step => {
+    const li = document.createElement("li");
+    li.className = step.state;
+    const mark = document.createElement("span");
+    mark.className = "mark";
+    mark.setAttribute("aria-hidden", "true");
+    mark.textContent = markFor[step.state] || "○";
+    const text = document.createElement("span");
+    text.textContent = `${step.n}. ${step.text}`;
+    li.setAttribute("aria-label", `Step ${step.n}, ${wordFor[step.state] || "not run yet"}. ${step.text}`);
+    li.append(mark, text);
+    return li;
+  }));
+  const failed = steps.some(step => step.state === "fail");
+  const runningNow = steps.some(step => step.state === "now");
+  el("step-progress-note").textContent = !view.done
+    ? (!view.live ? "Build the test case again to watch each step. This run shows the result at the end."
+      : runningNow ? "A green check is a finished step. The dot is the step running now."
+      : "Every kept step finished. Waiting for the run to close.")
+    : view.outcome === "passed" ? "Every kept step finished."
+    : failed ? "The run stopped on the red step. Earlier steps finished."
+    : view.outcome === "failed" && view.live ? "The run failed after the last step."
+    : view.outcome === "failed" ? "The run failed. Build the test case again to see which step stopped."
+    : "The test did not run.";
+  el("show-steps").hidden = steps.length === 0;
+}
+
+el("show-steps").onclick = () => {
+  if (!el("step-progress").open) el("step-progress").showModal();
+};
+
 el("flow-run").onclick = () => perform(async () => {
   el("run-verdict").textContent = "Running…";
   el("run-verdict").className = "";
-  const result = await call("run", { id: el("flow-number").value.trim() });
-  draw(result);
-  if (!result.outcome) el("run-verdict").textContent = result.notes || "The test did not run.";
-  el("run-log").textContent = [result.notes, result.output].filter(Boolean).join("\n\n");
+  el("run-log").textContent = "";
+  show("run-log-view", false);
+  let view = await call("run", { id: el("flow-number").value.trim(), headed: el("run-headed").checked });
+  paintSteps(view);
+  if ((view.steps || []).length && !el("step-progress").open) el("step-progress").showModal();
+  while (!view.done) {
+    await new Promise(resolve => setTimeout(resolve, 400));
+    view = await call("progress");
+    paintSteps(view);
+  }
+  if (view.id) draw(view);
+  if (!view.outcome) el("run-verdict").textContent = view.notes || "The test did not run.";
+  el("run-log").textContent = [view.notes, view.output].filter(Boolean).join("\n\n");
   show("run-log-view", Boolean(el("run-log").textContent));
 });
 

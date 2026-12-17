@@ -18,4 +18,5 @@ recordings/
 pbi/pbi-*/recording.json
 pbi/pbi-*/approved.json
 pbi/pbi-*/run-history.txt
+pbi/pbi-*/run-progress.txt
 pbi/pbi-*/previous-*/

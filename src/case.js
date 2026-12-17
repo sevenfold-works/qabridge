@@ -181,15 +181,27 @@ export function prepareCase(folder, secrets = [], given = null) {
         ...(index > 0 ? [""] : []),
         ...section.comments.map((item) => `  // Expected: ${item}`),
         ...section.lines.map((line) => `  ${line}`),
+        ...(section.ns || []).filter((n) => Number.isInteger(n) && n > 0 && n < 1000).map((n) => `  noteStep(${n});`),
       ])
     : [
         ...(actions.length ? actions.map((line) => `  ${line}`) : ["  // No click actions were left after scrubbing."]),
         ...[...expected, ...checks].map((item) => `  // Expected: ${item}`),
       ];
+  const progress = statementLines.some((line) => line.includes("noteStep("));
+  const noteStep = [
+    "  function noteStep(n) {",
+    "    const file = process.env.QABRIDGE_PROGRESS;",
+    "    if (!file) return;",
+    "    try { fs.appendFileSync(file, String(n) + '\\n'); } catch { /* the step list is optional */ }",
+    "  }",
+  ];
   const body = [
-    importLine, "",
+    importLine,
+    ...(progress ? ["import fs from 'node:fs';"] : []),
+    "",
     ...(login ? ["test.use({ trace: 'off', screenshot: 'off', video: 'off' });", ""] : []),
     login ? `test('PBI ${id}', async ({ page: startPage }) => {` : `test('PBI ${id}', async ({ page }) => {`,
+    ...(progress ? noteStep : []),
     ...(login ? [
       ...loginSetup,
       "  try {",

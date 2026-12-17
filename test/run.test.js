@@ -30,6 +30,18 @@ test("AE2 a fail note and a green run keep both, and the result does not claim t
   assert.equal(fs.readFileSync(path.join(folder, "session-note.txt"), "utf8"), "fail\n");
 });
 
+test("showing the browser passes --headed and a normal run does not", async () => {
+  const calls = [];
+  const spawn = (_cmd, args) => {
+    calls.push(args);
+    return childProcess({ code: 0 });
+  };
+  await saveRun(withSpec("plain"), { env: {}, log() {}, spawn });
+  await saveRun(withSpec("headed"), { env: {}, headed: true, log() {}, spawn });
+  assert.equal(calls[0].includes("--headed"), false);
+  assert.equal(calls[1].includes("--headed"), true);
+});
+
 test("a red run is failed and is not called a broken business rule", async () => {
   const folder = withSpec("red");
   await saveRun(folder, {

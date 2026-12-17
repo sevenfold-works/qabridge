@@ -107,8 +107,10 @@
         <h2 id="run-title"><span class="step">5</span>Run</h2>
         <p>Runs the approved script. No AI is needed.</p>
         <p class="note">Sign-in tests use QA_USER_ID and QA_PASSWORD. <button type="button" id="open-run-values-run" class="text-button">Set run values</button></p>
+        <label class="run-show" for="run-headed"><input id="run-headed" type="checkbox"> Show the browser</label>
         <div class="actions start">
           <button id="flow-run" class="primary">Run test</button>
+          <button id="show-steps" type="button" hidden>Show steps</button>
           <button id="next-pbi-run" type="button">Next PBI</button>
         </div>
         <p class="note">This PBI stays saved. Next PBI clears the form so you can paste another one. Leave this window open.</p>
@@ -495,6 +497,12 @@
       </div>
     </li>
   </template>
+  <dialog id="step-progress" aria-labelledby="step-progress-title">
+    <h2 id="step-progress-title">Test steps</h2>
+    <p id="step-progress-note" class="note"></p>
+    <ol id="step-progress-list"></ol>
+    <form method="dialog"><button value="close">Close</button></form>
+  </dialog>
   <dialog id="run-values" aria-labelledby="run-values-title">
     <h2 id="run-values-title">Run values</h2>
     <p id="run-values-note">Saved in <code>.env</code> on this computer. Git ignores that file. The values are not written into the test case.</p>

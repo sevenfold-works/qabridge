@@ -18,6 +18,8 @@ test("a two-click cart instruction does not check its destination after the firs
   assert.match(result.lines[2], /cart.*click/);
   assert.match(result.lines[3], /toHaveURL.*cart/);
   assert.match(result.lines[4], /Checkout.*click/);
+  assert.equal(result.lines.some((line) => line.includes("noteStep")), false);
+  assert.deepEqual(result.sections.flatMap((section) => section.ns), [1, 2, 3]);
 });
 
 test("ambiguous names and reused ids are gaps, not a guess at the first control", () => {
