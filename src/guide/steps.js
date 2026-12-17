@@ -5,23 +5,43 @@ const MAX = { steps: 600, added: 50, text: 300, reason: 300 };
 const ID = /^[SACT]\d{1,4}$/;
 const clip = (value, max) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
+function controlKey(control) {
+  return `${control.role}\n${control.name.toLowerCase()}\n${control.testId ?? ""}`;
+}
+
+function addControl(screen, control) {
+  if (!control?.name || screen.controls.length >= 400) return;
+  const key = controlKey(control);
+  if (screen.controls.some(item => controlKey(item) === key)) return;
+  screen.controls.push(control);
+}
+
 // Recordings are combined in the order given. Screens seen in more than one keep every control once.
+// A click is kept even when the page changed before the control list was saved.
 export function mergeRecordings(recordings) {
   const screens = [];
   const events = [];
+  const screenFor = url => {
+    let into = screens.find(item => item.url === url);
+    if (!into) screens.push(into = { url, controls: [] });
+    return into;
+  };
   recordings.forEach((recording, rec) => {
     for (const screen of recording.screens) {
-      let into = screens.find(item => item.url === screen.url);
-      if (!into) screens.push(into = { url: screen.url, controls: [] });
-      const seen = new Set(into.controls.map(c => `${c.role}\n${c.name.toLowerCase()}\n${c.testId ?? ""}`));
-      for (const control of screen.controls) {
-        const key = `${control.role}\n${control.name.toLowerCase()}\n${control.testId ?? ""}`;
-        if (!seen.has(key)) into.controls.push(control);
-        seen.add(key);
-      }
+      const into = screenFor(screen.url);
+      for (const control of screen.controls) addControl(into, control);
     }
     for (const event of recording.events) events.push({ ...event, rec });
   });
+  for (const event of events) {
+    if (!["click", "fill", "select"].includes(event.type) || !event.name || !event.url) continue;
+    const control = { role: event.role || "button", name: event.name };
+    if (event.testId) {
+      control.testId = event.testId;
+      if (event.testAttr) control.testAttr = event.testAttr;
+    }
+    addControl(screenFor(event.url), control);
+  }
   return { screens, events };
 }
 
