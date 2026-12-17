@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
+import { loginEnvForPbi } from "./dotenv.js";
 import { FILES, pbiId, specFileName } from "./paths.js";
 import { childEnv } from "./record.js";
 import { instrumentSpec, runStamp } from "./screenshot.js";
@@ -21,7 +22,7 @@ function waitForClose(child) {
   });
 }
 
-export async function saveRun(folder, { spawn, env, log, stdout, screenshot = false }) {
+export async function saveRun(folder, { spawn, env = process.env, log, stdout, screenshot = false, headed = false }) {
   const spec = path.join(folder, specFileName(folder));
   const resultPath = path.join(folder, FILES.result);
   if (!fs.existsSync(spec)) {
@@ -33,6 +34,16 @@ export async function saveRun(folder, { spawn, env, log, stdout, screenshot = fa
     return { ok: true, reason: "exists" };
   }
   const source = fs.readFileSync(spec, "utf8");
+  const login = /\bprocess\.env\.QA_(USER_ID|PASSWORD)(?:_\d{1,15})?\b/.test(source);
+  const scoped = loginEnvForPbi(env, pbiId(folder));
+  if (login && screenshot) {
+    log("Screenshots are disabled for tests that use sign-in credentials. Run without --screenshot.");
+    return { ok: false, reason: "login-screenshot" };
+  }
+  if (login && (!scoped.QA_USER_ID?.trim() || !scoped.QA_PASSWORD)) {
+    log("Set QA_USER_ID and QA_PASSWORD before running this test. No result recorded.");
+    return { ok: false, reason: "missing-login" };
+  }
   const statements = source.split(/\r?\n/).filter((line) => /^\s*await\s/.test(line));
   if (statements.length && statements.every((line) => /^\s*await page\.goto\(/.test(line))) {
     log("This test only opens a page. No run recorded. Use --check and review the reply before rebuilding.");
@@ -53,13 +64,24 @@ export async function saveRun(folder, { spawn, env, log, stdout, screenshot = fa
     log("Playwright is not installed. Run npm install in this project.");
     return { ok: false, reason: "missing-playwright" };
   }
-  const child = spawn(process.execPath, [cli, "test", specFilter(path.resolve(specToRun))], {
+  const runnerEnv = childEnv(scoped, login);
+  if (login) delete runnerEnv.DEBUG;
+  const options = login
+    ? ["--trace=off", "--reporter=dot", "--output", path.resolve(folder, "runs", runStamp())]
+    : [];
+  if (headed) options.unshift("--headed");
+  if (login) {
+    log(headed
+      ? "Running the sign-in test in a visible browser. No step text is printed. Wait for pass or fail."
+      : "Running the sign-in test. No step text is printed (credentials stay hidden). This can take up to 2 minutes.");
+  }
+  const child = spawn(process.execPath, [cli, "test", ...options, specFilter(path.resolve(specToRun))], {
     cwd: folder,
-    env: childEnv(env),
-    stdio: ["ignore", "pipe", "pipe"],
+    env: runnerEnv,
+    stdio: login ? "ignore" : ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
-  if (stdout) {
+  if (stdout && !login) {
     child.stdout?.on("data", (chunk) => stdout.write(chunk));
     child.stderr?.on("data", (chunk) => stdout.write(chunk));
   }

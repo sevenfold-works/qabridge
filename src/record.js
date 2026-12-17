@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { readField } from "./folder.js";
+import { loginSecrets, redact } from "./credentials.js";
+import { readPbi } from "./folder.js";
+import { reviewedScreens } from "./guide/store.js";
 import { FILES } from "./paths.js";
 import { rememberPage, screenList } from "./screens.js";
 
@@ -60,21 +62,25 @@ export async function waitUntilQuiet(isBusy, options = {}) {
   return false;
 }
 
-export function childEnv(env) {
+export function childEnv(env, includeLogin = false) {
   const next = { ...env };
   for (const key of TOKEN_KEYS) delete next[key];
+  if (!includeLogin) {
+    for (const key of Object.keys(next)) if (key.startsWith("QA_")) delete next[key];
+  }
   return next;
 }
 
 function instructions(folder, log) {
-  const description = readField(folder, "description") || "";
-  const acceptance = readField(folder, "acceptance-criteria") || "";
-  const screens = screenList(description, acceptance);
+  const { text } = readPbi(folder);
+  const screens = reviewedScreens(folder, text) ?? screenList(text);
   log("This pass collects controls. It does not save a test. A screenshot is not needed.");
   log("After each address change, wait for the terminal to report the controls before moving on.");
+  log("If a link opens a new tab, keep working in that tab. This visit follows new tabs.");
+  log("Close every browser tab when you are finished.");
   log("Menus and dialogs that open at the same address may be missed. Review the handoff.");
   if (screens.length === 0) {
-    log("The acceptance criteria do not name a screen. Open the screens this PBI needs.");
+    log("The work item does not name a screen. Open the screens this PBI needs.");
     return;
   }
   for (const screen of screens) log(`- ${screen}`);
@@ -84,7 +90,7 @@ export async function readControls(page) {
   const controls = [];
   for (const role of ROLES) {
     const locator = page.getByRole(role);
-    const count = Math.min(await locator.count(), 80);
+    const count = Math.min(await locator.count(), 200);
     for (let index = 0; index < count; index += 1) {
       const item = locator.nth(index);
       const visible = await item.isVisible().catch(() => false);
@@ -117,7 +123,9 @@ export async function readControls(page) {
           const other = cells.find((cell) => !cell.contains(node));
           label = other?.innerText || node.previousElementSibling?.innerText || node.parentElement?.previousElementSibling?.innerText || "";
         }
-        if (!clean(label)) label = node.getAttribute("value") || "";
+        if (!clean(label) && node.matches('input[type="submit"], input[type="button"], input[type="reset"]')) {
+          label = node.getAttribute("value") || "";
+        }
         return {
           name: clean(label),
           dataTest: stable(node.getAttribute("data-test")),
@@ -161,58 +169,107 @@ export async function readControls(page) {
   return controls;
 }
 
-export async function collectWithBrowser({ log = () => {} } = {}) {
-  const { chromium } = await import("playwright");
-  const browser = await chromium.launch({ headless: false });
-  const page = await browser.newPage();
+// Follow every tab in this browser window. End only when the last tab closes.
+export function watchContext(context, { log = () => {}, settleMs = 1000, onEmpty } = {}) {
   const pages = [];
-  let timer;
-  let generation = 0;
-  const snapshot = async (token) => {
-    const quiet = await waitUntilQuiet(() => page.evaluate(domLooksBusy), { cancelled: () => token !== generation });
-    if (token !== generation) return;
+  const timers = new WeakMap();
+  const generations = new WeakMap();
+
+  const snapshot = async (page, token) => {
+    const cancelled = () => generations.get(page) !== token;
+    const quiet = await waitUntilQuiet(() => page.evaluate(domLooksBusy), { cancelled });
+    if (cancelled()) return;
     const url = page.url();
     if (!url.startsWith("http")) return;
     const controls = await readControls(page);
-    if (token !== generation) return;
+    if (cancelled()) return;
     const next = rememberPage(pages, { url, controls });
     pages.length = 0;
     pages.push(...next);
     if (!quiet) log("The screen did not settle. Some controls may be missing.");
     log(`Collected ${controls.length} controls on this screen.`);
   };
-  page.on("framenavigated", (frame) => {
-    if (frame !== page.mainFrame()) return;
-    const token = ++generation;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      snapshot(token).catch(() => {
-        if (token === generation) log("Could not read this screen. Reload it to try again.");
+
+  const schedule = (page) => {
+    const token = (generations.get(page) || 0) + 1;
+    generations.set(page, token);
+    clearTimeout(timers.get(page));
+    const timer = setTimeout(() => {
+      snapshot(page, token).catch(() => {
+        if (generations.get(page) === token) log("Could not read this screen. Reload it to try again.");
       });
-    }, 1000);
-  });
-  page.on("close", () => {
-    generation += 1;
-    clearTimeout(timer);
-    browser.close().catch(() => {});
-  });
-  await new Promise((resolve) => {
-    browser.on("disconnected", () => {
-      generation += 1;
-      clearTimeout(timer);
-      resolve();
+    }, settleMs);
+    timers.set(page, timer);
+  };
+
+  const watch = (page) => {
+    generations.set(page, 0);
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) schedule(page);
     });
+    page.on("close", () => {
+      generations.set(page, (generations.get(page) || 0) + 1);
+      clearTimeout(timers.get(page));
+      // Playwright may still list this page until the close handler returns.
+      queueMicrotask(() => {
+        if (context.pages().length === 0) onEmpty?.();
+      });
+    });
+    // A tab can finish loading before listeners attach. Snapshot the current address too.
+    schedule(page);
+  };
+
+  for (const page of context.pages()) watch(page);
+  context.on("page", (page) => {
+    log("A new browser tab opened. Collecting controls there.");
+    watch(page);
   });
-  return { pages };
+
+  return {
+    pages,
+    stop() {
+      for (const page of context.pages()) {
+        generations.set(page, (generations.get(page) || 0) + 1);
+        clearTimeout(timers.get(page));
+      }
+    },
+  };
 }
 
-export async function record(folder, { collect, env, log }) {
+export async function collectWithBrowser({ env = childEnv(process.env), log = () => {} } = {}) {
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch({ headless: false, env });
+  const context = await browser.newContext();
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    session.stop();
+    resolveDone();
+  };
+  let resolveDone;
+  const done = new Promise((resolve) => { resolveDone = resolve; });
+  const session = watchContext(context, {
+    log,
+    onEmpty: () => {
+      log("Last tab closed. Saving what was collected.");
+      browser.close().catch(() => {});
+    },
+  });
+  browser.on("disconnected", finish);
+  await context.newPage();
+  await done;
+  return { pages: session.pages };
+}
+
+export async function record(folder, { collect, env = process.env, log }) {
   const outputFile = path.join(folder, FILES.screens);
-  instructions(folder, log);
+  const secrets = loginSecrets(env);
+  instructions(folder, (line) => log(redact(line, secrets)));
   const run = collect || collectWithBrowser;
   let outcome;
   try {
-    outcome = await run({ env: childEnv(env || {}), log });
+    outcome = await run({ env: childEnv(env), log });
   } catch (error) {
     const message = String(error?.message || error);
     if (/playwright install|executable doesn't exist|browserType\.launch/i.test(message)) {
@@ -228,7 +285,8 @@ export async function record(folder, { collect, env, log }) {
     log("No screen was collected.");
     return { ok: false, reason: outcome?.interrupted ? "interrupted" : "empty" };
   }
-  fs.writeFileSync(outputFile, `${JSON.stringify({ screens: pages }, null, 2)}\n`);
+  const scrub = (_, value) => typeof value === "string" ? redact(value, secrets) : value;
+  fs.writeFileSync(outputFile, `${JSON.stringify({ screens: pages }, scrub, 2)}\n`);
   log("Controls saved. Run the command again to continue.");
   return { ok: true };
 }

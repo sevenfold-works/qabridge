@@ -132,3 +132,84 @@ test("the visit waits until the busy spinner has been gone for a moment", async 
   });
   assert.equal(gaveUp, false);
 });
+
+test("a visit follows a tab the site opens", async () => {
+  const http = await import("node:http");
+  const { once } = await import("node:events");
+  const { setTimeout: delay } = await import("node:timers/promises");
+  const { chromium } = await import("playwright");
+  const { watchContext } = await import("../src/record.js");
+  const server = http.createServer((req, res) => {
+    res.setHeader("content-type", "text/html; charset=utf-8");
+    if (req.url === "/next") {
+      res.end("<h1>ADEConnect</h1><a href=\"/apps\">Applications</a>");
+      return;
+    }
+    res.end('<a id="go" href="/next" target="_blank">ADEConnect</a>');
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const context = await browser.newContext();
+    const logs = [];
+    const session = watchContext(context, { log: line => logs.push(line), settleMs: 100 });
+    const page = await context.newPage();
+    await page.goto(`${origin}/`);
+    await delay(700);
+    const popup = page.waitForEvent("popup");
+    await page.click("#go");
+    await popup;
+    await delay(1500);
+    session.stop();
+    assert.ok(session.pages.some(item => item.url === `${origin}/`), session.pages);
+    const next = session.pages.find(item => item.url === `${origin}/next`);
+    assert.ok(next, session.pages);
+    assert.ok(next.controls.some(c => c.name === "ADEConnect"), next.controls);
+    assert.match(logs.join("\n"), /new browser tab/i);
+  } finally {
+    await browser.close().catch(() => {});
+    server.close();
+  }
+});
+
+test("closing the last tab ends the visit", async () => {
+  const http = await import("node:http");
+  const { once } = await import("node:events");
+  const { setTimeout: delay } = await import("node:timers/promises");
+  const { chromium } = await import("playwright");
+  const { watchContext } = await import("../src/record.js");
+  const server = http.createServer((_req, res) => {
+    res.setHeader("content-type", "text/html; charset=utf-8");
+    res.end("<h1>Home</h1>");
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const context = await browser.newContext();
+    let empty = 0;
+    const session = watchContext(context, {
+      settleMs: 50,
+      onEmpty: () => { empty += 1; },
+    });
+    const first = await context.newPage();
+    await first.goto(`${origin}/`);
+    const second = await context.newPage();
+    await second.goto(`${origin}/`);
+    await first.close();
+    await delay(50);
+    assert.equal(empty, 0);
+    assert.equal(context.pages().length, 1);
+    await second.close();
+    await delay(50);
+    assert.equal(empty, 1);
+    session.stop();
+  } finally {
+    await browser.close().catch(() => {});
+    server.close();
+  }
+});
+

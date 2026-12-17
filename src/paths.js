@@ -1,6 +1,8 @@
 import path from "node:path";
 
 export const FILES = {
+  pbi: "pbi.txt",
+  plan: "screen-plan.json",
   clicks: "clicks.spec.ts",
   screens: "screens.json",
   handoff: "handoff.md",
@@ -26,6 +28,10 @@ export function pbiPath(number, cwd = process.cwd()) {
 
 export function specFileName(folder) {
   return `${pbiId(folder)}.spec.ts`;
+}
+
+export function csvFileName(folder) {
+  return `${pbiId(folder)}-test-case.csv`;
 }
 
 export function fieldPaths(folder, base) {
