@@ -116,10 +116,19 @@ footer { margin-top: auto; padding-top: 18px; border-top: 1px solid var(--line);
 #error { margin-bottom: 12px; }
 dialog { width: min(430px, 90%); color: var(--ink); background: var(--paper); padding: 24px; border: 1px solid var(--line); border-radius: 12px; }
 #run-values { width: min(520px, 92%); }
+#step-progress { width: min(560px, 92%); }
+#step-progress-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 4px; max-height: 50vh; overflow: auto; }
+#step-progress-list li { display: flex; gap: 10px; align-items: flex-start; padding: 4px 0; }
+#step-progress-list .mark { width: 1.2em; flex: none; font-weight: 700; line-height: 1.4; }
+#step-progress-list li.pass .mark { color: light-dark(#067a45, #7ddea0); }
+#step-progress-list li.fail .mark { color: var(--error); }
+#step-progress-list li.now .mark { color: var(--brand); }
+#step-progress-list li.wait .mark { color: var(--dim); }
 #run-value-list { display: grid; gap: 8px; margin: 14px 0 8px; }
 .run-value { display: grid; grid-template-columns: minmax(130px, 0.9fr) 1.4fr auto; gap: 8px; align-items: center; }
 #run-values input[type="text"], #run-values input[type="password"] { width: 100%; flex: 1; }
 .run-show { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 4px 0 0; }
+#step-run .run-show input { width: auto; flex: none; padding: 0; accent-color: var(--brand); }
 .header-actions { margin-left: auto; display: flex; gap: 8px; }
 dialog::backdrop { background: rgb(11 30 46 / 36%); }
 dialog p { margin: 10px 0; }

@@ -130,6 +130,14 @@ function bestIndex(needle, hays, unique) {
   return best;
 }
 
+function stepNumbers(items) {
+  const ns = [];
+  for (const item of items) {
+    if (item.n && ns.at(-1) !== item.n) ns.push(item.n);
+  }
+  return ns;
+}
+
 function groupLines(annotated, expected, checks) {
   const notes = expected || [];
   // A line may already know its expected result (an anchored check); otherwise guess below.
@@ -155,7 +163,7 @@ function groupLines(annotated, expected, checks) {
   });
 
   if (annotated.length && owners.every((owner) => owner < 0) && notes.length) {
-    return [{ comments: [...notes, ...(checks || [])], lines: annotated.map((item) => item.line) }];
+    return [{ comments: [...notes, ...(checks || [])], lines: annotated.map((item) => item.line), ns: stepNumbers(annotated) }];
   }
 
   let next = -1;
@@ -179,15 +187,17 @@ function groupLines(annotated, expected, checks) {
         comments: owner >= 0 ? [notes[owner]] : [],
         lines: [item.line],
         hay: owner >= 0 ? notes[owner] : "",
+        ns: item.n ? [item.n] : [],
       });
       return;
     }
     current.lines.push(item.line);
+    if (item.n && current.ns.at(-1) !== item.n) current.ns.push(item.n);
   });
 
   const used = new Set(sections.map((section) => section.owner).filter((owner) => owner >= 0));
   for (let index = 0; index < notes.length; index += 1) {
-    if (!used.has(index)) sections.push({ owner: index, comments: [notes[index]], lines: [], hay: notes[index] });
+    if (!used.has(index)) sections.push({ owner: index, comments: [notes[index]], lines: [], hay: notes[index], ns: [] });
   }
 
   const leftovers = [];
@@ -197,8 +207,8 @@ function groupLines(annotated, expected, checks) {
     if (index >= 0 && matchScore(hays[index], check, uniqueWords(hays)) >= 10) sections[index].comments.push(check);
     else leftovers.push(check);
   }
-  if (leftovers.length) sections.push({ comments: leftovers, lines: [] });
-  return sections.map((section) => ({ comments: section.comments, lines: section.lines }));
+  if (leftovers.length) sections.push({ comments: leftovers, lines: [], ns: [] });
+  return sections.map((section) => ({ comments: section.comments, lines: section.lines, ns: section.ns || [] }));
 }
 
 export function actionsFromWalk({ steps, screens, expected, checks, seen = [], landings = [], anchored = [] }) {
@@ -528,6 +538,12 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
     if (seenVisible.has(key)) continue;
     seenVisible.add(key);
     annotated.push({ line, kind: "visible", name: control.name });
+  }
+
+  for (const item of annotated) {
+    if (typeof item.step !== "string") continue;
+    const n = (steps || []).indexOf(item.step);
+    if (n >= 0) item.n = n + 1;
   }
 
   const assertions = annotated.filter((item) => item.kind === "url" || item.kind === "visible" || item.kind === "seen");

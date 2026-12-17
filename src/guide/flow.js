@@ -7,6 +7,7 @@ import { redact } from "../credentials.js";
 import { readPbi } from "../folder.js";
 import { writeHandoff } from "../handoff.js";
 import { csvFileName, FILES, parsePbiNumber, pbiId, pbiPath, specFileName } from "../paths.js";
+import { stepMarks } from "../progress.js";
 import { saveRun } from "../run.js";
 import { ScreenError } from "../screens.js";
 import { createSession } from "./session.js";
@@ -54,6 +55,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
   const session = createSession(browser);
   const root = path.join(cwd, "recordings");
   let latest = null;
+  let running = null;
   const clean = value => JSON.parse(JSON.stringify(value, (_, v) => (typeof v === "string" ? redact(v, secrets) : v)));
 
   function folderFor(id) {
@@ -219,22 +221,67 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
     return path.basename(target);
   }
 
-  async function run(folder) {
-    const approval = state(path.basename(folder).slice(4));
-    if (!approval.approved) throw new FlowError("Approve the current test case and script before running.");
+  function keptSteps(folder) {
+    return (currentPlan(folder) || []).filter(step => step.keep && step.text).map(step => step.text);
+  }
+
+  function readPassed(file) {
+    try {
+      return fs.readFileSync(file, "utf8").split(/\r?\n/).map(Number).filter(n => Number.isInteger(n) && n > 0);
+    } catch {
+      return [];
+    }
+  }
+
+  function progressView() {
+    if (!running) return { steps: [], done: true, outcome: null, live: false };
+    const steps = stepMarks(running.texts, readPassed(running.file), {
+      done: running.done, outcome: running.outcome, live: running.live,
+    });
+    const view = {
+      steps, done: running.done, live: running.live,
+      outcome: running.outcome, ok: running.ok, notes: running.notes, output: running.output,
+    };
+    return running.done ? { ...view, ...state(running.id) } : view;
+  }
+
+  // The guide can only answer one call at a time, so the run continues in the background
+  // and the page reads run-progress.txt. That file holds step numbers, never step text.
+  function beginRun(folder, id, headed) {
+    if (!state(id).approved) throw new FlowError("Approve the current test case and script before running.");
+    if (running && !running.done) return progressView();
     fs.rmSync(path.join(folder, FILES.result), { force: true });
+    const file = path.join(folder, "run-progress.txt");
+    fs.rmSync(file, { force: true });
+    const spec = read(path.join(folder, specFileName(folder))) || "";
+    const notes = [];
     let output = "";
     const sink = { write: chunk => { output = (output + chunk).slice(-20000); } };
-    const notes = [];
-    const result = await saveRun(folder, { spawn, env, log: line => notes.push(line), stdout: sink });
-    const line = `${new Date().toISOString()} ${result.outcome ?? result.reason}\n`;
-    fs.appendFileSync(path.join(folder, "run-history.txt"), line);
-    return { ok: result.ok, outcome: result.outcome ?? null, notes: notes.join("\n"), output: redact(output, secrets) };
+    running = {
+      id, file, texts: keptSteps(folder), live: /\bnoteStep\(/.test(spec),
+      done: false, outcome: null, ok: null, notes: "", output: "",
+    };
+    saveRun(folder, { spawn, env: { ...env, QABRIDGE_PROGRESS: file }, log: line => notes.push(line), stdout: sink, headed }).then(result => {
+      running.done = true;
+      running.ok = result.ok;
+      running.outcome = result.outcome ?? null;
+      running.notes = notes.join("\n");
+      running.output = redact(output, secrets);
+      fs.appendFileSync(path.join(folder, "run-history.txt"), `${new Date().toISOString()} ${result.outcome ?? result.reason}\n`);
+    }).catch(error => {
+      running.done = true;
+      running.ok = false;
+      running.outcome = "failed";
+      running.notes = error.message;
+      running.output = "";
+    });
+    return progressView();
   }
 
   async function command(input = {}) {
     const { action } = input;
     if (action === "list") return list();
+    if (action === "progress") return progressView();
     if (action === "archive" || action === "delete") return take(input.names, action === "delete");
     if (action === "start") {
       // A recording already open (for example after the guide page was reloaded) is shown, not an error.
@@ -340,7 +387,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
       fs.writeFileSync(path.join(folder, APPROVED), `${JSON.stringify({ hash: input.hash, at: new Date().toISOString() }, null, 2)}\n`);
       return state(input.id);
     }
-    if (action === "run") return { ...(await run(folder)), ...state(input.id) };
+    if (action === "run") return beginRun(folder, input.id, input.headed === true);
     throw new FlowError("Unknown step.");
   }
 
