@@ -390,6 +390,115 @@ el("flow-run").onclick = () => perform(async () => {
   show("run-log-view", Boolean(el("run-log").textContent));
 });
 
+const secretName = name => /PASSWORD|SECRET|TOKEN|KEY/.test(name);
+const currentPbi = () => (/^\d{1,15}$/.test(el("flow-number").value.trim()) ? el("flow-number").value.trim() : "");
+
+function valueRow(entry) {
+  const row = document.createElement("div");
+  row.className = "run-value";
+  const name = document.createElement("input");
+  name.type = "text";
+  name.className = "run-name";
+  name.value = entry.name;
+  name.readOnly = entry.locked === true;
+  name.spellCheck = false;
+  name.autocomplete = "off";
+  name.maxLength = 42;
+  name.setAttribute("aria-label", "Value name");
+  const value = document.createElement("input");
+  value.className = "run-value-input";
+  value.value = entry.value;
+  value.spellCheck = false;
+  value.autocomplete = "new-password";
+  value.maxLength = 500;
+  value.setAttribute("aria-label", `Value for ${entry.name || "a new name"}`);
+  const typed = () => {
+    value.type = el("run-values-show").checked || !secretName(name.value.trim()) ? "text" : "password";
+    value.setAttribute("aria-label", `Value for ${name.value.trim() || "a new name"}`);
+  };
+  name.addEventListener("input", typed);
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "text-button";
+  remove.textContent = "Remove";
+  remove.hidden = entry.locked === true;
+  remove.onclick = () => row.remove();
+  row.append(name, value, remove);
+  typed();
+  return row;
+}
+
+async function openRunValues() {
+  const pbi = currentPbi();
+  const { value, error } = await window.guide("vars", { action: "list", pbi });
+  if (error) throw new Error(error);
+  el("run-values-note").textContent = pbi
+    ? `For PBI ${pbi}. Saved as QA_USER_ID_${pbi} and QA_PASSWORD_${pbi}, so other PBIs keep their own sign-in. Leave these blank to use the shared values.`
+    : "Enter a PBI number first to keep that work item's sign-in separate. These shared values are used when a PBI has none of its own.";
+  el("run-values-error").textContent = "";
+  el("run-values-show").checked = false;
+  el("run-value-list").replaceChildren(...value.entries.map(valueRow));
+  el("run-values").showModal();
+  el("run-value-list").querySelector(".run-value-input")?.focus();
+}
+
+el("run-value-add").onclick = () => {
+  const row = valueRow({ name: "QA_", value: "" });
+  el("run-value-list").append(row);
+  row.querySelector(".run-name").focus();
+};
+el("run-values-show").onchange = () => {
+  for (const row of el("run-value-list").children) row.querySelector(".run-name").dispatchEvent(new Event("input"));
+};
+el("run-values-cancel").onclick = () => el("run-values").close();
+el("run-values-save").onclick = () => perform(async () => {
+  const entries = [...el("run-value-list").children].map(row => ({
+    name: row.querySelector(".run-name").value.trim(),
+    value: row.querySelector(".run-value-input").value,
+  }));
+  const { value, error } = await window.guide("vars", { action: "save", pbi: currentPbi(), entries });
+  if (error) {
+    el("run-values-error").textContent = error;
+    return;
+  }
+  el("run-values").close();
+  if (/Set QA_USER_ID/.test(el("run-verdict").textContent)) {
+    el("run-verdict").textContent = "Run values saved. Run the test again.";
+    el("run-verdict").className = "";
+  }
+  el("run-value-list").replaceChildren(...value.entries.map(valueRow));
+});
+async function startNextPbi() {
+  const status = await call("status");
+  if (status.recording) throw new Error("Stop the recording before starting the next PBI.");
+  opened = "";
+  editing = false;
+  current = null;
+  el("flow-number").value = "";
+  el("flow-text").value = "";
+  el("flow-text").readOnly = false;
+  el("flow-reply").value = "";
+  show("flow-saved", false);
+  show("flow-editing", false);
+  show("step-handoff", false);
+  show("step-review", false);
+  show("step-run", false);
+  el("flow-screens").replaceChildren();
+  el("build-summary").textContent = "";
+  el("build-problem").textContent = "";
+  el("step-pbi").scrollIntoView({ block: "start" });
+}
+
+async function goToNextPbi() {
+  await perform(startNextPbi);
+  if (!el("flow-error").textContent) el("flow-number").focus();
+}
+
+el("next-pbi").onclick = () => goToNextPbi();
+el("next-pbi-run").onclick = () => goToNextPbi();
+el("open-run-values").onclick = () => perform(openRunValues);
+el("open-run-values-run").onclick = () => perform(openRunValues);
+
 el("open-planner").onclick = () => document.body.classList.remove("flow-mode");
 el("close-planner").onclick = () => document.body.classList.add("flow-mode");
 

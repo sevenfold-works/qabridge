@@ -1,10 +1,11 @@
+import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { childEnv } from "./record.js";
 import { DraftError, guideStore } from "./guide/store.js";
 import { practiceWindow } from "./guide/practice.js";
 import { siteWindow } from "./guide/site.js";
-import { loginSecrets } from "./credentials.js";
+import { listRunValues, loadRunValues, saveRunValues } from "./dotenv.js";
 import { ReviewError } from "./guide/review.js";
 import { practiceRunner } from "./guide/runner.js";
 import { createRecorder } from "./guide/recorder.js";
@@ -40,13 +41,22 @@ async function arrangeBeside(guide, site) {
 }
 
 export async function launchGuide({ cwd = process.cwd(), headless = false, env = process.env } = {}) {
-  const store = guideStore(cwd, [...loginSecrets(env), env.AZURE_DEVOPS_READ_PAT, env.AZURE_DEVOPS_WRITE_PAT]);
+  loadRunValues(path.join(cwd, ".env"), env);
+  const secrets = [];
+  const refreshSecrets = () => {
+    const values = Object.entries(env)
+      .filter(([key, value]) => key.startsWith("QA_") && typeof value === "string" && value)
+      .map(([, value]) => value);
+    secrets.splice(0, secrets.length, ...values, env.AZURE_DEVOPS_READ_PAT, env.AZURE_DEVOPS_WRITE_PAT);
+    secrets.splice(0, secrets.length, ...secrets.filter(Boolean));
+  };
+  refreshSecrets();
+  const store = guideStore(cwd, secrets);
   const browser = await chromium.launch({ headless, env: childEnv(env) });
   const practice = practiceWindow(browser);
   const site = siteWindow(browser);
   const runner = practiceRunner(store, env);
   const recorder = createRecorder(browser);
-  const secrets = [...loginSecrets(env), env.AZURE_DEVOPS_READ_PAT, env.AZURE_DEVOPS_WRITE_PAT].filter(Boolean);
   let guidePage;
   const flow = flowService({ browser, cwd, env, secrets, arrange: other => arrangeBeside(guidePage, other) });
   try {
@@ -112,10 +122,23 @@ export async function launchGuide({ cwd = process.cwd(), headless = false, env =
       return store.recorded(input);
     }
     await page.exposeBinding("guide", async ({ frame }, method, arg) => {
-      if (frame !== page.mainFrame() || frame.url() !== home || !["list", "open", "save", "practice", "site", "review", "run", "record", "flow"].includes(method)) {
+      if (frame !== page.mainFrame() || frame.url() !== home || !["list", "open", "save", "practice", "site", "review", "run", "record", "flow", "vars"].includes(method)) {
         return { error: "Reopen the guide to continue." };
       }
       try {
+        if (method === "vars") {
+          try {
+            const pbi = /^\d{1,15}$/.test(String(arg?.pbi || "")) ? String(arg.pbi) : "";
+            if (arg?.action === "save") {
+              const entries = saveRunValues(path.join(cwd, ".env"), env, arg.entries, { keepOthers: Boolean(pbi) });
+              refreshSecrets();
+              return { value: { entries, pbi } };
+            }
+            return { value: { entries: listRunValues(env, pbi), pbi } };
+          } catch (error) {
+            throw new DraftError(error instanceof DraftError ? error.message : error.message || "Could not save run values.");
+          }
+        }
         if (method === "flow") return { value: await flow.command(arg) };
         if (method === "run") return { value: runner.command(arg) };
         if (method === "record") return { value: await record(arg) };

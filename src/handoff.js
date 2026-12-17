@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { redact } from "./credentials.js";
 import { readPbi } from "./folder.js";
-import { FILES } from "./paths.js";
+import { FILES, pbiId } from "./paths.js";
 import { catalogText, parseScreens } from "./screens.js";
 import { omitMediaNames, scrubScript } from "./scrub.js";
 
@@ -29,6 +29,11 @@ export function extraNotes(folder) {
     .map((name) => fs.readFileSync(path.join(folder, name), "utf8"))
     .join("\n")
     .trim();
+}
+
+function signInPlaceholder(name, folder) {
+  const id = pbiId(folder);
+  return /^\d{1,15}$/.test(id) ? `\${${name}_${id}}` : `\${${name}}`;
 }
 
 export function writeHandoff(folder, secrets = [], journey = "", { draft = "" } = {}) {
@@ -62,7 +67,9 @@ export function writeHandoff(folder, secrets = [], journey = "", { draft = "" } 
       "",
       "## Draft steps",
       "",
-      "QABridge wrote these from what the tester did. Typed values were not recorded; <value> marks where the tester supplies one.",
+      "QABridge wrote these from what the tester did. Typed values were not recorded, so a filled field shows <value>.",
+      "When the work item states the exact text for that field, set value on that step to the text, copied from the work item.",
+      "Leave value empty when the work item does not state it. Do not invent a value. Do not put a password or a sign-in name in value.",
       "They show what the application did, not what it should do. The tester makes the final list.",
       "Do not rewrite or reorder them. For each step, decide whether it belongs in a test of the work item:",
       "- keep: false for wrong turns, repeats, and steps the work item does not need, with a short reason.",
@@ -103,9 +110,9 @@ export function writeHandoff(folder, secrets = [], journey = "", { draft = "" } 
       '- "Go back." (the browser Back button)',
       '- "Enter North in Region [region]."',
       '- "Choose Standard [plan]." (a native dropdown with an id)',
-      "For environment sign-in, keep both placeholders exactly as written. Never ask for or include real credentials.",
-      '- "Enter ${QA_USER_ID} in Username [username]."',
-      '- "Enter ${QA_PASSWORD} in Password [password]."',
+      "For environment sign-in, keep both placeholders exactly as written, including the PBI number. Never ask for or include real credentials.",
+      `- "Enter ${signInPlaceholder("QA_USER_ID", folder)} in Username [username]."`,
+      `- "Enter ${signInPlaceholder("QA_PASSWORD", folder)} in Password [password]."`,
       "Use the collected sign-in field names and ids. If a field is missing, list it in gaps.",
       "Split menu paths and tasks like 'add and save' into separate clicks and entries.",
       "Use only supplied test values. Never invent a control, a value, or a result. Put missing information in gaps.",
@@ -132,7 +139,7 @@ export function writeHandoff(folder, secrets = [], journey = "", { draft = "" } 
         ? {
           title: "",
           preconditions: "",
-          stepReview: [{ id: "S1", keep: true, reason: "" }],
+          stepReview: [{ id: "S1", keep: true, reason: "", value: "" }],
           addSteps: [{ after: "S1", text: "", reason: "" }],
           expectedResults: [{ text: "", source: "pbi", after: "S1" }],
           checks: [{ text: "", source: "pbi" }],

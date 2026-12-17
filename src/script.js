@@ -1,4 +1,4 @@
-import { loginInputs, loginOrigin } from "./credentials.js";
+import { credentialKind, loginInputs, loginOrigin } from "./credentials.js";
 
 function jsString(value) {
   return `'${String(value).replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\r/g, "\\r").replace(/\n/g, "\\n")}'`;
@@ -401,9 +401,9 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
     const click = /^(?:on .+?,\s*)?click\b/.test(text);
     const hover = /^(?:on .+?,\s*)?hover\b/.test(text);
     const value = typedValue(step);
-    const credential = loginInputs.get(value);
+    const credential = credentialKind(value);
     if (step.includes("${") && (!credential || step.split("${").length !== 2)) {
-      issue(number, "Only ${QA_USER_ID} and ${QA_PASSWORD} are allowed as complete Enter values.");
+      issue(number, "Only ${QA_USER_ID} and ${QA_PASSWORD} are allowed as complete Enter values. A PBI number may be added, as in ${QA_USER_ID_7900}.");
       continue;
     }
     const chosen = chosenValue(step);
@@ -488,12 +488,15 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
         issue(number, "Use a sign-in text field collected on one HTTPS site or localhost.");
         continue;
       }
-      loginFields.add(credential);
+      loginFields.add(credential.role);
       annotated.push({ line: `await page.waitForURL(url => url.origin === ${jsString(origin)});`, kind: "guard" });
-      const field = credential === "password"
+      const field = credential.role === "password"
         ? `${target}.and(page.locator('input[type="password"]'))`
         : target;
-      annotated.push({ line: `await ${field}.fill(${credential});`, kind: "action", step });
+      const source = credential.env === "QA_USER_ID" || credential.env === "QA_PASSWORD"
+        ? credential.role
+        : `process.env.${credential.env}`;
+      annotated.push({ line: `await ${field}.fill(${source});`, kind: "action", step });
     } else if (value && ["textbox", "searchbox"].includes(match.role)) {
       lastHover = null;
       annotated.push({ line: `await ${target}.fill(${jsString(value)});`, kind: "action", step });

@@ -4,12 +4,14 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 import { expect } from "@playwright/test";
+import { loginEnvForPbi } from "../dotenv.js";
+import { pbiId } from "../paths.js";
 import { childEnv } from "../record.js";
 import { DraftError } from "./store.js";
 import { installPracticePortal, observe } from "./practice.js";
 import { observeSite } from "./site.js";
 
-async function perform(page, { type, value, role, fill }) {
+async function perform(page, { type, value, role, fill }, env) {
   const options = { timeout: 1800 };
   switch (type) {
     case "open": return page.goto(value, { waitUntil: "domcontentloaded" });
@@ -30,7 +32,7 @@ async function perform(page, { type, value, role, fill }) {
       return page.waitForLoadState("domcontentloaded").catch(() => {});
     }
     case "fill": {
-      const text = fill === "${QA_USER_ID}" ? process.env.QA_USER_ID : process.env.QA_PASSWORD;
+      const text = fill === "${QA_USER_ID}" ? env.QA_USER_ID : env.QA_PASSWORD;
       if (!text) throw new DraftError("Set QA_USER_ID and QA_PASSWORD before running sign-in steps.");
       return page.getByRole(role, { name: value, exact: true }).fill(text);
     }
@@ -99,6 +101,7 @@ export function practiceRunner(store, env) {
     const snapshot = task.practice ? observe : observeSite;
     try {
       task.browser = await chromium.launch({ headless: true, env: childEnv(env) });
+      const scoped = loginEnvForPbi(env, pbiId(folder));
       for (const [i, test] of cases.entries()) {
         if (stopped() || !run.selected.includes(i)) continue;
         const scenario = run.scenarios[i];
@@ -120,7 +123,7 @@ export function practiceRunner(store, env) {
             const step = scenario.steps[j];
             step.state = "running";
             try {
-              await perform(page, row.operation);
+              await perform(page, row.operation, scoped);
               task.page = await snapshot(page);
               step.state = "passed";
               step.actual = observation(row.operation, task.page, true);

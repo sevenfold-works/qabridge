@@ -1,4 +1,12 @@
-# qabridge
+# QABridge
+
+**Record. Reconcile. Automate.**
+
+Turn real application interactions and business requirements into maintainable automated tests.
+
+Record your workflow. Connect your requirements. Let AI identify coverage gaps and generate automation scripts grounded in actual application behavior.
+
+An open-source project by [Sevenfold Works](https://github.com/sevenfold-works).
 
 Start with a work item (PBI). QABridge suggests a checklist of screens to visit. You decide what belongs on the list.
 
@@ -28,10 +36,10 @@ On macOS 12, install Chromium only. Do not install a newer Playwright than this 
 1. **Record.** Optionally enter a starting address and a short note, then choose **Start recording**. A separate browser window opens with a fresh profile. Use the application normally, including Back and new tabs. Pause when needed. Close that window or press **Stop recording** when you're done. Every site in that window is recorded: page addresses without parameters, headings, and button, link and field names. Typed values, passwords and cookies are never saved. Recordings stay in `recordings/` on this computer. Each recording in the list has **Archive** and **Delete** (click twice each). Archive moves it to `recordings/archive/`, so you can put it back by hand. Delete erases it for good. PBIs built from either keep their steps. Recording doesn't need a PBI, so anyone (for example a business analyst) can do it, and one recording can be reused for many PBIs.
 2. **Paste the PBI.** Enter the number and the whole work item. Tick the recordings to use. To cover a gap, record just the missing part and tick it too. To change the saved PBI text, choose **Edit PBI text**. Creating the handoff then moves that PBI's earlier files, including the old text, into a `previous-…` folder, and Copilot must reply again.
 3. **Interpret.** Screens on the PBI's site are preselected. Untick anything unrelated, such as sign-in or email pages. **Create handoff.md** turns the recordings into numbered draft steps. Read it, confirm, copy it into Copilot, then paste Copilot's JSON reply and choose **Read reply**. Copilot only marks steps to leave out, suggests missing ones, and places each expected result after a step.
-4. **Review and approve.** You see the draft steps with Copilot's marks. Untick, move, edit or add steps; you own the final list. Replace any `<value>` with your test value. Under each step you also see the page the recording showed after it. Tick a heading to approve it as your own expected result; QABridge then adds an automated check for it. Unticked headings are listed in the test case as "seen when recorded" for information only. A page that opened in a new tab can't be checked by the script. **Build test case** writes the test case, the Azure DevOps CSV and the Playwright script without AI. Expected results must quote the PBI or come from you; anything else is dropped and listed under Gaps. Approve the case and script.
-5. **Run.** Runs the approved script. Change the steps or either file and you'll need to build and approve again. Earlier outputs for the same PBI are moved to `previous-<time>/`, not deleted.
+4. **Review and approve.** You see the draft steps with Copilot's marks. Untick, move, edit or add steps; you own the final list. A `<value>` the work item already states is filled in from the reply. Replace any that are still `<value>`. Under each step you also see the page the recording showed after it. Tick a heading to approve it as your own expected result; QABridge then adds an automated check for it. Unticked headings are listed in the test case as "seen when recorded" for information only. A page that opened in a new tab can't be checked by the script. **Build test case** writes the test case, the Azure DevOps CSV and the Playwright script without AI. Expected results must quote the PBI or come from you; anything else is dropped and listed under Gaps. Approve the case and script.
+5. **Run.** Runs the approved script. Change the steps or either file and you'll need to build and approve again. Earlier outputs for the same PBI are moved to `previous-<time>/`, not deleted. **Next PBI** starts another one in the same window. This PBI stays saved. You do not need to close the window or run `npm start` again. Tick the same recording or record a new one.
 
-Sign-in fields use `${QA_USER_ID}` and `${QA_PASSWORD}`; a sign-in test prints no step text when it runs. Reproduce with `npm run test:flow`: it makes two recordings of a local test app, uses a reply written the way Copilot would answer, edits the steps, checks a clean pass and an intentional failure, then reruns.
+Sign-in fields use `${QA_USER_ID}` and `${QA_PASSWORD}`. Choose **Run values** in the guide to save them on this computer. A sign-in test prints no step text when it runs. Reproduce with `npm run test:flow`: it makes two recordings of a local test app, uses a reply written the way Copilot would answer, edits the steps, checks a clean pass and an intentional failure, then reruns.
 
 The checklist and the earlier Record & interpret screens are under **Advanced · Screen checklist**.
 
@@ -170,9 +178,11 @@ After `result.txt` exists, another run says the folder is complete.
 
 For a new visit, you get `case.md` but no test if a step cannot be matched, no expected result survives or nothing can be checked automatically. Read **Gaps**, correct the inputs and run again. A page that only needs a visibility check can have an empty `steps` list. A test that only opens a page cannot be run by this command.
 
-### Sign in without saving credentials
+### Sign in
 
 Use an approved test account. Put `${QA_USER_ID}` and `${QA_PASSWORD}` in the PBI, never their values. The first browser visit is still manual. Wait for the sign-in controls to be collected before signing in. Check the collected addresses and labels for personal information before sharing the handoff.
+
+In the guide, enter the PBI number, choose **Run values**, enter the user and password, and choose **Save**. They are stored as `QA_USER_ID_<number>` and `QA_PASSWORD_<number>` in `.env`, so the next PBI does not replace them. A run uses that PBI's pair. If it has none, the run uses the shared `QA_USER_ID` and `QA_PASSWORD`. Git ignores `.env`. Do not commit it.
 
 Use two separate steps in `copilot-reply.json`. Replace the example field names and ids with the ones in your handoff:
 
@@ -199,7 +209,7 @@ Set the variables in the same terminal **only for the run step**. On macOS with 
 )
 ```
 
-The variables set inside the parentheses go away when the command finishes. No `.env` file is needed. A missing value stops the run before navigation. For these tests the command blocks `--screenshot`, disables video and traces, and suppresses raw Playwright output. It still reports pass or fail. While it runs you may see no step text for up to about 2 minutes. Use `--headed` to watch the browser. The test does not handle additional sign-in challenges.
+The variables set inside the parentheses go away when the command finishes. A value already set this way is used instead of `.env`. A missing value stops the run before navigation. For these tests the command blocks `--screenshot`, disables video and traces, and suppresses raw Playwright output. It still reports pass or fail. While it runs you may see no step text for up to about 2 minutes. Use `--headed` to watch the browser. The test does not handle additional sign-in challenges.
 
 ### Fiori
 

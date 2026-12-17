@@ -29,7 +29,9 @@ header {
   background: var(--paper);
   border-bottom: 1px solid var(--line);
 }
+.brand-lockup { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
 .brand { font-size: 20px; letter-spacing: -.65px; font-weight: 680; }
+.tagline { margin: 0 0 0 44px; font-size: 12px; line-height: 1.2; color: var(--dim); }
 .brand span, .ordinal, .step { display: grid; place-items: center; flex: none; }
 .brand span {
   width: 34px;
@@ -113,6 +115,12 @@ footer { margin-top: auto; padding-top: 18px; border-top: 1px solid var(--line);
 #error, #edit-error, .problem { color: var(--error); font-size: 14px; }
 #error { margin-bottom: 12px; }
 dialog { width: min(430px, 90%); color: var(--ink); background: var(--paper); padding: 24px; border: 1px solid var(--line); border-radius: 12px; }
+#run-values { width: min(520px, 92%); }
+#run-value-list { display: grid; gap: 8px; margin: 14px 0 8px; }
+.run-value { display: grid; grid-template-columns: minmax(130px, 0.9fr) 1.4fr auto; gap: 8px; align-items: center; }
+#run-values input[type="text"], #run-values input[type="password"] { width: 100%; flex: 1; }
+.run-show { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 4px 0 0; }
+.header-actions { margin-left: auto; display: flex; gap: 8px; }
 dialog::backdrop { background: rgb(11 30 46 / 36%); }
 dialog p { margin: 10px 0; }
 dialog label { font-weight: 400; display: flex; gap: 8px; overflow-wrap: anywhere; }

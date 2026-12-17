@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyEdits, composeReply, draftSteps, draftText, mergeRecordings, planFrom } from "../src/guide/steps.js";
+import { applyEdits, composeReply, draftSteps, draftText, mergeRecordings, planFrom, statedValues } from "../src/guide/steps.js";
 import { actionsFromWalk } from "../src/script.js";
 
 const app = "https://app.example.test";
@@ -56,6 +56,20 @@ test("draft steps follow what the tester did, per recording, on kept screens onl
   assert.doesNotMatch(text, /Private|help\.example/);
 });
 
+test("a numbered PBI gets its own sign-in placeholders in the draft", () => {
+  const steps = draftSteps([first], keep, "7900").map(s => s.text);
+  assert.ok(steps.includes("Enter ${QA_USER_ID_7900} in Username [username]."));
+  assert.ok(steps.includes("Enter ${QA_PASSWORD_7900} in Password [password]."));
+  const built = actionsFromWalk({
+    steps,
+    screens: { screens: first.screens.filter(s => keep.has(s.url)) },
+  });
+  assert.deepEqual(built.issues, []);
+  assert.match(built.lines.join("\n"), /process\.env\.QA_USER_ID_7900/);
+  assert.match(built.lines.join("\n"), /process\.env\.QA_PASSWORD_7900/);
+  assert.equal(built.hasLogin, true);
+});
+
 test("merged screens keep each control once and every draft step resolves except <value>", () => {
   const merged = mergeRecordings([first, second]);
   const apps = merged.screens.find(s => s.url === `${app}/apps.htm`);
@@ -67,6 +81,24 @@ test("merged screens keep each control once and every draft step resolves except
   assert.ok(built.lines.includes(`await page.goto('${app}/apps.htm');`));
   assert.ok(built.lines.includes("await page.goForward();"));
   assert.equal(built.lines.filter(l => l.startsWith("await page.goto(")).length, 2);
+});
+
+test("a value the work item states replaces <value>; an unsafe value does not", () => {
+  const drafts = draftSteps([second], keep);
+  const search = drafts.find(step => step.text.includes("<value>"));
+  const named = planFrom(drafts, { stepReview: [{ id: search.id, keep: true, value: "backpack" }] });
+  assert.equal(named.find(step => step.id === search.id).text, "Enter backpack in Search.");
+  const spoken = planFrom(drafts, {
+    stepReview: [{ id: search.id, keep: true, reason: "Tester enters 12345, as given in the work item." }],
+  });
+  assert.equal(spoken.find(step => step.id === search.id).text, "Enter 12345 in Search.");
+  const unsafe = planFrom(drafts, { stepReview: [{ id: search.id, keep: true, value: "${QA_PASSWORD}" }] });
+  assert.match(unsafe.find(step => step.id === search.id).text, /<value>/);
+  const edited = statedValues(
+    [{ id: search.id, text: "Enter kept in Search.", keep: true }],
+    { stepReview: [{ id: search.id, value: "backpack" }] },
+  );
+  assert.equal(edited[0].text, "Enter kept in Search.");
 });
 
 test("Copilot marks and additions are suggestions placed beside their anchor", () => {

@@ -1,8 +1,19 @@
 // The reply can name these two values, never an arbitrary environment key.
+// A PBI number may be added, as in ${QA_USER_ID_7900}.
 export const loginInputs = new Map([
   ["${QA_USER_ID}", "userId"],
   ["${QA_PASSWORD}", "password"],
 ]);
+
+export function credentialKind(value) {
+  const match = String(value || "").match(/^\$\{(QA_(USER_ID|PASSWORD)(?:_\d{1,15})?)\}$/);
+  if (!match) return null;
+  return { role: match[2] === "USER_ID" ? "userId" : "password", env: match[1] };
+}
+
+export function mentionsLogin(text) {
+  return /\$\{QA_(?:USER_ID|PASSWORD)(?:_\d{1,15})?\}/.test(String(text || ""));
+}
 
 // Embedded in generated login specs. Built for real SSO portals:
 // - Remember the page you leave only when the click actually leaves it.

@@ -6,11 +6,11 @@ import { buildCase, ReplyError } from "../case.js";
 import { redact } from "../credentials.js";
 import { readPbi } from "../folder.js";
 import { writeHandoff } from "../handoff.js";
-import { csvFileName, FILES, parsePbiNumber, pbiPath, specFileName } from "../paths.js";
+import { csvFileName, FILES, parsePbiNumber, pbiId, pbiPath, specFileName } from "../paths.js";
 import { saveRun } from "../run.js";
 import { ScreenError } from "../screens.js";
 import { createSession } from "./session.js";
-import { applyEdits, composeReply, draftSteps, draftText, mergeRecordings, planFrom } from "./steps.js";
+import { applyEdits, composeReply, draftSteps, draftText, mergeRecordings, planFrom, statedValues } from "./steps.js";
 
 export class FlowError extends Error {}
 
@@ -166,7 +166,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
     if (!plan || plan.some(step => step.lands !== undefined)) return plan;
     try {
       const { sources, keep } = JSON.parse(read(path.join(folder, RECORDING)));
-      const drafts = draftSteps(sources.map(loadRecording), new Set(keep));
+      const drafts = draftSteps(sources.map(loadRecording), new Set(keep), pbiId(folder));
       return plan.map(step => {
         const draft = step.source === "recording" ? drafts.find(item => item.id === step.id && item.text === step.text) : null;
         return draft?.lands ? { ...step, lands: draft.lands } : step;
@@ -179,7 +179,14 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
   // Folders made before draft steps have no saved plan; their reply's steps stand in.
   function currentPlan(folder) {
     const saved = read(path.join(folder, STEPS));
-    if (saved) return withLands(JSON.parse(saved).steps, folder);
+    if (saved) {
+      const plan = withLands(JSON.parse(saved).steps, folder);
+      try {
+        return statedValues(plan, JSON.parse(read(path.join(folder, FILES.reply)) || "null"));
+      } catch {
+        return plan;
+      }
+    }
     const reply = read(path.join(folder, FILES.reply));
     if (!reply) return null;
     try {
@@ -279,7 +286,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
       const keep = new Set((input.keep ?? []).filter(url => merged.screens.some(s => s.url === url)));
       const screens = merged.screens.filter(s => keep.has(s.url));
       if (!screens.length) throw new FlowError("Keep at least one screen.");
-      const draft = draftSteps(recordings, keep);
+      const draft = draftSteps(recordings, keep, input.id);
       if (!draft.some(step => !/^Open /.test(step.text))) throw new FlowError("No steps were recorded on the chosen screens. Choose more screens or another recording.");
       // The first step's page goes first; the script opens it before any step.
       screens.sort((a, b) => (b.url === draft[0].url) - (a.url === draft[0].url));

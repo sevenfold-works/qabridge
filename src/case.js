@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { loginInputs, loginSetup, loginClickLine, redact } from "./credentials.js";
+import { loginSetup, loginClickLine, mentionsLogin, redact } from "./credentials.js";
 import { BLOCKED, INCOMPLETE, readPbi } from "./folder.js";
 import { csvFileName, FILES, pbiId, specFileName } from "./paths.js";
 import { parseScreens } from "./screens.js";
@@ -107,7 +107,7 @@ export function prepareCase(folder, secrets = [], given = null) {
     throw new ReplyError("In copilot-reply.json, steps must be a list of non-empty strings. Use [] for a page check with no actions.");
   }
   const steps = asList(reply.steps).map((step) => normalize(step)).filter(Boolean);
-  const login = [...loginInputs.keys()].some((key) => pbiText.includes(key) || steps.some((step) => step.includes(key)));
+  const login = mentionsLogin(pbiText) || steps.some((step) => mentionsLogin(step));
   let actions = [];
   let sections = null;
   let summary = null;

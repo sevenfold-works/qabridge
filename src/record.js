@@ -66,8 +66,7 @@ export function childEnv(env, includeLogin = false) {
   const next = { ...env };
   for (const key of TOKEN_KEYS) delete next[key];
   if (!includeLogin) {
-    delete next.QA_USER_ID;
-    delete next.QA_PASSWORD;
+    for (const key of Object.keys(next)) if (key.startsWith("QA_")) delete next[key];
   }
   return next;
 }

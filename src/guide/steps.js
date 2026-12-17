@@ -27,7 +27,8 @@ export function mergeRecordings(recordings) {
 
 const id = e => (e.testId ? ` [${e.testId}]` : "");
 
-export function draftSteps(recordings, keep) {
+export function draftSteps(recordings, keep, pbi) {
+  const suffix = /^\d{1,15}$/.test(String(pbi || "")) ? `_${pbi}` : "";
   const steps = [];
   recordings.forEach((recording, rec) => {
     const where = new Map();
@@ -83,8 +84,8 @@ export function draftSteps(recordings, keep) {
       if (e.type === "select") add(`Choose <value>${e.testId ? id(e) : ` in ${e.name}`}.`, e, on);
       if (e.type === "fill") {
         const signIn = fills.some(other => other.secret && (other.url || "") === (e.url || ""));
-        const value = e.secret ? "${QA_PASSWORD}"
-          : signIn && /user|login|e-?mail|account|sign.?in/i.test(e.name) ? "${QA_USER_ID}" : "<value>";
+        const value = e.secret ? `\${QA_PASSWORD${suffix}}`
+          : signIn && /user|login|e-?mail|account|sign.?in/i.test(e.name) ? `\${QA_USER_ID${suffix}}` : "<value>";
         add(`Enter ${value} in ${e.name}${id(e)}.`, e, on);
       }
     }
@@ -115,6 +116,33 @@ export const isLegacy = reply =>
   !Array.isArray(reply?.stepReview) && !Array.isArray(reply?.addSteps) &&
   Array.isArray(reply?.steps) && reply.steps.some(step => typeof step === "string");
 
+// A short literal copied from the work item. Anything else stays <value> for the tester.
+function suppliedValue(item) {
+  const direct = clip(item?.value, 80);
+  const spoken = clip(item?.reason, MAX.reason).match(/^Tester enters (.+?), as given in the work item\.?$/i);
+  const value = direct || (spoken ? clip(spoken[1], 80) : "");
+  if (!value || /[`${}<>[\]]/.test(value) || /\bin\b/i.test(value)) return "";
+  return value;
+}
+
+function applyValue(text, value) {
+  if (!value || !/<value>/i.test(text)) return text;
+  return text.replace(/<value>/i, value);
+}
+
+// Fills <value> only when this reply names the text. A step the tester already edited is left as it is.
+export function statedValues(plan, reply) {
+  if (!Array.isArray(plan) || !reply || typeof reply !== "object") return plan;
+  const review = new Map();
+  for (const item of Array.isArray(reply.stepReview) ? reply.stepReview : []) {
+    if (item && typeof item.id === "string") review.set(item.id, item);
+  }
+  return plan.map(step => {
+    const text = applyValue(step.text, suppliedValue(review.get(step.id)));
+    return text === step.text ? step : { ...step, text };
+  });
+}
+
 // Copilot's marks are suggestions. Unknown ids are ignored and every draft step stays in the list.
 export function planFrom(drafts, reply) {
   if (isLegacy(reply)) {
@@ -132,7 +160,7 @@ export function planFrom(drafts, reply) {
   }));
   const added = (Array.isArray(reply?.addSteps) ? reply.addSteps : []).filter(item => clip(item?.text, MAX.text)).slice(0, MAX.added);
   added.forEach((item, i) => {
-    const step = { id: `A${i + 1}`, text: clip(item.text, MAX.text), keep: true, reason: clip(item.reason, MAX.reason), source: "copilot" };
+    const step = { id: `A${i + 1}`, text: applyValue(clip(item.text, MAX.text), suppliedValue(item)), keep: true, reason: clip(item.reason, MAX.reason), source: "copilot" };
     if (item.after === "start") {
       let at = /^Open /.test(plan[0]?.text ?? "") ? 1 : 0;
       while (plan[at]?.id.startsWith("A")) at += 1;
@@ -144,7 +172,7 @@ export function planFrom(drafts, reply) {
     while (plan[at + 1]?.source === "copilot" && plan[at + 1].id.startsWith("A")) at += 1;
     plan.splice(at + 1, 0, step);
   });
-  return plan.slice(0, MAX.steps);
+  return statedValues(plan.slice(0, MAX.steps), reply);
 }
 
 // The tester's list wins. Metadata comes from the saved plan, never from the page.

@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
+import { loginEnvForPbi } from "./dotenv.js";
 import { FILES, pbiId, specFileName } from "./paths.js";
 import { childEnv } from "./record.js";
 import { instrumentSpec, runStamp } from "./screenshot.js";
@@ -33,12 +34,13 @@ export async function saveRun(folder, { spawn, env = process.env, log, stdout, s
     return { ok: true, reason: "exists" };
   }
   const source = fs.readFileSync(spec, "utf8");
-  const login = /\bprocess\.env\.QA_(USER_ID|PASSWORD)\b/.test(source);
+  const login = /\bprocess\.env\.QA_(USER_ID|PASSWORD)(?:_\d{1,15})?\b/.test(source);
+  const scoped = loginEnvForPbi(env, pbiId(folder));
   if (login && screenshot) {
     log("Screenshots are disabled for tests that use sign-in credentials. Run without --screenshot.");
     return { ok: false, reason: "login-screenshot" };
   }
-  if (login && (!env.QA_USER_ID?.trim() || !env.QA_PASSWORD)) {
+  if (login && (!scoped.QA_USER_ID?.trim() || !scoped.QA_PASSWORD)) {
     log("Set QA_USER_ID and QA_PASSWORD before running this test. No result recorded.");
     return { ok: false, reason: "missing-login" };
   }
@@ -62,7 +64,7 @@ export async function saveRun(folder, { spawn, env = process.env, log, stdout, s
     log("Playwright is not installed. Run npm install in this project.");
     return { ok: false, reason: "missing-playwright" };
   }
-  const runnerEnv = childEnv(env, login);
+  const runnerEnv = childEnv(scoped, login);
   if (login) delete runnerEnv.DEBUG;
   const options = login
     ? ["--trace=off", "--reporter=dot", "--output", path.resolve(folder, "runs", runStamp())]

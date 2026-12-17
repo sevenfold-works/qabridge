@@ -3,14 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>QABridge · Record &amp; interpret</title>
+  <title>QABridge · Record. Reconcile. Automate.</title>
   <link rel="stylesheet" href="guide.css">
   <script type="module" src="app.js"></script>
   <script type="module" src="flow-pane.js"></script>
 </head>
 <body class="flow-mode">
   <header>
-    <div class="brand"><span aria-hidden="true">Q</span>QABridge</div>
+    <div class="brand-lockup">
+      <div class="brand"><span aria-hidden="true">Q</span>QABridge</div>
+      <p class="tagline">Record. Reconcile. Automate.</p>
+    </div>
+    <div class="header-actions">
+      <button id="next-pbi" type="button">Next PBI</button>
+      <button id="open-run-values" type="button">Run values</button>
+    </div>
     <div class="files">
       <select id="open" aria-label="Open PBI"><option value="">Open PBI</option></select>
       <button id="new"><span aria-hidden="true">＋</span> New PBI</button>
@@ -99,7 +106,12 @@
       <section class="flow-step" id="step-run" aria-labelledby="run-title" hidden>
         <h2 id="run-title"><span class="step">5</span>Run</h2>
         <p>Runs the approved script. No AI is needed.</p>
-        <div class="actions start"><button id="flow-run" class="primary">Run test</button></div>
+        <p class="note">Sign-in tests use QA_USER_ID and QA_PASSWORD. <button type="button" id="open-run-values-run" class="text-button">Set run values</button></p>
+        <div class="actions start">
+          <button id="flow-run" class="primary">Run test</button>
+          <button id="next-pbi-run" type="button">Next PBI</button>
+        </div>
+        <p class="note">This PBI stays saved. Next PBI clears the form so you can paste another one. Leave this window open.</p>
         <p id="run-verdict" role="status"></p>
         <details id="run-log-view" hidden><summary>Runner output</summary><pre id="run-log"></pre></details>
       </section>
@@ -483,6 +495,18 @@
       </div>
     </li>
   </template>
+  <dialog id="run-values" aria-labelledby="run-values-title">
+    <h2 id="run-values-title">Run values</h2>
+    <p id="run-values-note">Saved in <code>.env</code> on this computer. Git ignores that file. The values are not written into the test case.</p>
+    <div id="run-value-list"></div>
+    <label class="run-show"><input type="checkbox" id="run-values-show"> Show values</label>
+    <p id="run-values-error" class="problem" role="alert"></p>
+    <div class="actions">
+      <button type="button" id="run-value-add">Add a value</button>
+      <button type="button" id="run-values-cancel">Cancel</button>
+      <button type="button" id="run-values-save" class="primary">Save</button>
+    </div>
+  </dialog>
   <dialog id="suggestions" aria-labelledby="suggestions-title">
     <h2 id="suggestions-title">Add suggestions</h2>
     <p>Choose screens to add. Your current list stays in place.</p>

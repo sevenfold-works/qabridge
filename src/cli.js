@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from "node:fs";
+import path from "node:path";
 import readline from "node:readline/promises";
 import { spawn } from "node:child_process";
 import { stdin, stdout } from "node:process";
@@ -8,6 +9,7 @@ import { pullWorkItem, pushResult } from "./ado.js";
 import { buildCase, ReplyError } from "./case.js";
 import { checkFolder, reportGeneration } from "./check.js";
 import { loginSecrets } from "./credentials.js";
+import { loadRunValues } from "./dotenv.js";
 import { inspect } from "./folder.js";
 import { writeHandoff } from "./handoff.js";
 import { backChoices, menuText, parseMenuAnswer, rewind } from "./menu.js";
@@ -60,6 +62,7 @@ function secrets(env) {
 export async function main(argv, io = {}) {
   const log = io.log || ((line) => console.log(line));
   const env = io.env || process.env;
+  loadRunValues(path.join(io.cwd || process.cwd(), ".env"), env);
   const fetchImpl = io.fetch || globalThis.fetch;
   const spawnImpl = io.spawn || spawn;
   const stdout = io.stdout || process.stdout;
