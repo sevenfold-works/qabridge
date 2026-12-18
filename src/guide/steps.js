@@ -100,7 +100,13 @@ export function draftSteps(recordings, keep, pbi) {
       if (!["click", "fill", "select"].includes(e.type) || !e.name) continue;
       const url = e.url || on?.url;
       if (!keep.has(url)) continue;
-      if (e.type === "click") add(`Click the ${e.name} ${e.role}${id(e)}.`, e, on);
+      if (e.type === "click") {
+        for (const item of Array.isArray(e.trail) ? e.trail : []) {
+          if (!item?.name || !["button", "link", "menuitem"].includes(item.role)) continue;
+          add(`Hover the ${item.name} ${item.role}.`, { ...e, type: "hover" }, on);
+        }
+        add(`Click the ${e.name} ${e.role}${id(e)}.`, e, on);
+      }
       if (e.type === "select") add(`Choose <value>${e.testId ? id(e) : ` in ${e.name}`}.`, e, on);
       if (e.type === "fill") {
         const signIn = fills.some(other => other.secret && (other.url || "") === (e.url || ""));

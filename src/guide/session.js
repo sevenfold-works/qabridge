@@ -78,10 +78,55 @@ function listen() {
     }
     return {};
   }
+  // The menus that had to be open for this click. Outermost first.
+  function menuTrail(el) {
+    const trail = [];
+    const seen = new Set();
+    const add = node => {
+      if (!node || node === el || trail.length >= 4) return;
+      if (!node.matches?.("a, button, [role=menuitem], [role=button], [role=link]")) return;
+      const label = name(node);
+      const kind = role(node);
+      if (!label || label === name(el) || !["button", "link", "menuitem"].includes(kind)) return;
+      const key = `${kind}\n${label.toLowerCase()}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      trail.push({ role: kind, name: label });
+    };
+    const triggerFor = menu => {
+      const id = menu.id;
+      if (id) {
+        try {
+          const opener = document.querySelector(`[aria-controls="${CSS.escape(id)}"], [aria-owns="${CSS.escape(id)}"]`);
+          const hit = opener?.closest("a, button, [role=menuitem], [role=button], [role=link]");
+          if (hit) return hit;
+        } catch { /* the id is not a valid selector */ }
+      }
+      const parent = menu.parentElement;
+      if (!parent) return null;
+      return [...parent.children].find(child => child !== menu && child.matches("a, button, [role=menuitem], [role=button], [role=link], [aria-haspopup]"))
+        ?.closest("a, button, [role=menuitem], [role=button], [role=link]") ?? null;
+    };
+    let menu = el.parentElement?.closest("[role=menu], [role=menubar]");
+    while (menu) {
+      add(triggerFor(menu));
+      menu = menu.parentElement?.closest("[role=menu], [role=menubar]");
+    }
+    let item = el.closest("li");
+    while (item) {
+      const parentItem = item.parentElement?.closest("li");
+      if (!parentItem) break;
+      add([...parentItem.children].find(child => child.matches("a, button, [role=menuitem], [role=button], [role=link]")));
+      item = parentItem;
+    }
+    trail.reverse();
+    return trail;
+  }
   addEventListener("click", event => {
     const el = event.target.closest?.(controls);
     if (!el) return;
-    send({ type: "click", role: role(el), name: name(el), ...testId(el) });
+    const trail = menuTrail(el);
+    send({ type: "click", role: role(el), name: name(el), ...testId(el), ...(trail.length ? { trail } : {}) });
   }, true);
   addEventListener("change", event => {
     const el = event.target;
@@ -238,6 +283,18 @@ export function createSession(browser) {
         Object.assign(event, { role: pick(data.role, 20) ?? "", name: pick(data.name) ?? "" });
         if (pick(data.testId)) Object.assign(event, { testId: pick(data.testId), testAttr: pick(data.testAttr, 20) });
         if (data.secret === true) event.secret = true;
+        if (type === "click" && Array.isArray(data.trail)) {
+          const trail = [];
+          for (const item of data.trail) {
+            if (trail.length >= 4) break;
+            if (!item || typeof item !== "object") continue;
+            const itemRole = pick(item.role, 20);
+            const itemName = pick(item.name);
+            if (!itemName || itemName === event.name || !["button", "link", "menuitem"].includes(itemRole)) continue;
+            trail.push({ role: itemRole, name: itemName });
+          }
+          if (trail.length) event.trail = trail;
+        }
       }
       event.url = cleanUrl(page.url()) ?? "";
       push(page, type, event);
@@ -248,7 +305,7 @@ export function createSession(browser) {
           control.testId = event.testId;
           if (event.testAttr) control.testAttr = event.testAttr;
         }
-        remember(event.url, [control]);
+        remember(event.url, [control, ...(event.trail || [])]);
       }
       if (type !== "fill" && type !== "select") schedule(page, 900);
     });

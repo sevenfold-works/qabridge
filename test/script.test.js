@@ -282,6 +282,27 @@ test("Hover opens a menu before a click", () => {
   assert.match(script, /ADEConnect.*\.click\(\)/);
 });
 
+test("a submenu click hovers the menus that hide it, then clicks the leaf", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [{ url: "https://example.test/apps", controls: [
+      { role: "button", name: "Help" },
+      { role: "menuitem", name: "References" },
+      { role: "menuitem", name: "Supporting Documents" },
+    ] }] },
+    steps: [
+      "Hover the Help button.",
+      "Hover the References menuitem.",
+      "Click the Supporting Documents menuitem.",
+    ],
+  });
+  assert.deepEqual(result.issues, []);
+  const script = result.lines.join("\n");
+  const help = script.indexOf("getByRole('button', { name: 'Help', exact: true }).hover()");
+  const refs = script.indexOf("getByRole('menuitem', { name: 'References', exact: true }).hover()");
+  const leaf = script.indexOf("getByRole('menuitem', { name: 'Supporting Documents', exact: true }).click()");
+  assert.ok(help >= 0 && refs > help && leaf > refs, script);
+});
+
 test("a collected menu item is a click, not a missing control", () => {
   const result = actionsFromWalk({
     screens: { screens: [{ url: "https://example.test/admin/pso-contact", controls: [

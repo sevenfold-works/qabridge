@@ -35,6 +35,25 @@ const second = {
 };
 const keep = new Set([`${app}/index.htm`, `${app}/apps.htm`]);
 
+test("a click inside closed menus keeps the hover path in front of the leaf", () => {
+  const steps = draftSteps([{
+    screens: [{ url: `${app}/apps.htm`, controls: [] }],
+    events: [
+      { type: "screen", tab: 1, url: `${app}/apps.htm`, heading: "Apps" },
+      {
+        type: "click", tab: 1, role: "menuitem", name: "Supporting Documents", url: `${app}/apps.htm`,
+        trail: [{ role: "button", name: "Help" }, { role: "menuitem", name: "References" }],
+      },
+    ],
+  }], new Set([`${app}/apps.htm`]));
+  assert.deepEqual(steps.map(step => step.text), [
+    `Open ${app}/apps.htm.`,
+    "Hover the Help button.",
+    "Hover the References menuitem.",
+    "Click the Supporting Documents menuitem.",
+  ]);
+});
+
 test("draft steps follow what the tester did, per recording, on kept screens only", () => {
   const steps = draftSteps([first, second], keep);
   assert.deepEqual(steps.map(s => s.text), [

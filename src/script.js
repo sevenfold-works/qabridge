@@ -450,12 +450,17 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
     const match = candidates[0];
     const target = actionTarget(match);
     if (hover) {
-      if (!["button", "link", "switch", "tab"].includes(match.role)) {
-        issue(number, "Hover a link or button from handoff.md.");
+      if (!["button", "link", "switch", "tab", "menuitem"].includes(match.role)) {
+        issue(number, "Hover a link, button, or menu item from handoff.md.");
         continue;
       }
       // Top-level nav items often share a name with the dropdown entry.
-      annotated.push({ line: `await hoverNav(${jsString(match.name)});`, kind: "action", step });
+      if (match.role === "link") {
+        annotated.push({ line: `await hoverNav(${jsString(match.name)});`, kind: "action", step });
+      } else {
+        annotated.push({ line: `await page.getByRole(${jsString(match.role)}, { name: ${jsString(match.name)}, exact: true }).hover();`, kind: "action", step });
+        annotated.push({ line: "await new Promise(r => setTimeout(r, 600));", kind: "guard" });
+      }
       lastHover = match.name.toLowerCase();
     } else if (click) {
       const homes = id ? [...new Set(matches.map((item) => item.url))]
