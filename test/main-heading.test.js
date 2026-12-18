@@ -31,6 +31,32 @@ test("prefers the main area, avoids nav and aside, ignores hidden headings", asy
   assert.equal(await headingOf("<p>No headings</p>"), "");
 });
 
+test("clicking a closed submenu records the menus that had to be hovered first", async t => {
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { "content-type": "text/html" });
+    res.end(`<!doctype html><nav>
+      <button aria-controls="help" aria-haspopup="menu">Help</button>
+      <ul id="help" role="menu">
+        <li><a role="menuitem" aria-controls="refs" aria-haspopup="menu">References</a>
+          <ul id="refs" role="menu"><li><a role="menuitem" href="/docs.htm">Supporting Documents</a></li></ul>
+        </li>
+      </ul>
+    </nav>`);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const session = createSession(browser);
+  t.after(() => session.discard().catch(() => {}));
+  const page = await session.start({ url: `http://127.0.0.1:${server.address().port}/` });
+  await page.getByRole("menuitem", { name: "Supporting Documents", includeHidden: true }).click({ force: true });
+  const { events } = await session.stop();
+  const click = events.find(event => event.type === "click" && event.name === "Supporting Documents");
+  assert.deepEqual(click?.trail, [
+    { role: "button", name: "Help" },
+    { role: "menuitem", name: "References" },
+  ]);
+});
+
 test("the recorded journey names each page's own heading", async t => {
   const pages = {
     "/index.htm": '<a href="/contact.htm">Contact Us</a>',
