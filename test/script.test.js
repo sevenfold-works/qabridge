@@ -282,6 +282,19 @@ test("Hover opens a menu before a click", () => {
   assert.match(script, /ADEConnect.*\.click\(\)/);
 });
 
+test("a collected menu item is a click, not a missing control", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [{ url: "https://example.test/admin/pso-contact", controls: [
+      { role: "menuitem", name: "Supporting Documents" },
+      { role: "menuitem", name: "More Information" },
+      { role: "link", name: "Supporting Documents" },
+    ] }] },
+    steps: ["Click the Supporting Documents menuitem."],
+  });
+  assert.deepEqual(result.issues, []);
+  assert.match(result.lines.join("\n"), /getByRole\('menuitem', \{ name: 'Supporting Documents', exact: true \}\)\.click\(\)/);
+});
+
 test("hover then click the same name uses the dropdown item", () => {
   const result = actionsFromWalk({
     screens: { screens: [{ url: "https://example.test/", controls: [

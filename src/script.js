@@ -288,14 +288,14 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
   }
 
   function namedControls(text, { click = false, hover = false } = {}) {
-    const role = (click || hover) && text.match(/\b(link|button|switch|tab)\.?$/i)?.[1];
-    const roles = (click || hover) ? ["button", "link", "switch", "tab"] : ["textbox", "searchbox"];
+    const role = (click || hover) && text.match(/\b(link|button|switch|tab|menuitem)\.?$/i)?.[1]?.toLowerCase();
+    const roles = (click || hover) ? ["button", "link", "switch", "tab", "menuitem"] : ["textbox", "searchbox"];
     const target = text
       .replace(/^.*?\b(?:click|hover)\s+(?:on\s+|over\s+)?/, "")
       .replace(/\.$/, "")
       .replace(/\s+in\s+the\s+.+/, "")
       .replace(/\s+menu$/, "");
-    const label = target.replace(/^the\s+/, "").replace(/\s+(?:link|button|switch|tab|field|textbox|searchbox|menu)$/, "");
+    const label = target.replace(/^the\s+/, "").replace(/\s+(?:link|button|switch|tab|menuitem|field|textbox|searchbox|menu)$/, "");
     return controls.filter((item) => roles.includes(item.role) &&
       (item.name.toLowerCase() === target || ((!role || item.role === role) && item.name.toLowerCase() === label)));
   }
