@@ -228,7 +228,9 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
   const expectedPaths = [...expectedText.matchAll(/\/[A-Za-z0-9][A-Za-z0-9./_-]*\.html?/g)].map((match) => match[0]);
   const firstUrl = pages.find((page) => String(page.url).startsWith("http"))?.url;
   const seenVisible = new Set();
-  if (firstUrl) annotated.push({ line: `await page.goto(${jsString(firstUrl)});`, kind: "goto" });
+  const firstStep = (steps || [])[0];
+  const opensFirst = typeof firstStep === "string" && firstStep.match(/^open\s+(https?:\/\/\S+?)\.?$/i)?.[1] === firstUrl;
+  if (firstUrl) annotated.push({ line: `await page.goto(${jsString(firstUrl)});`, kind: "goto", ...(opensFirst ? { step: firstStep, n: 1 } : {}) });
 
   function urlLine(path) {
     return `await expect(page).toHaveURL(/${path.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}/);`;
@@ -375,7 +377,7 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
         issue(number, "Open only an address listed in handoff.md.");
         continue;
       }
-      annotated.push({ line: `await page.goto(${jsString(opening)});`, kind: "action", step });
+      annotated.push({ line: `await page.goto(${jsString(opening)});`, kind: "action", step, n: number });
       lastHover = null;
       assertSections(number);
       continue;
@@ -385,7 +387,7 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
       continue;
     }
     if (/^(?:go|navigate)\s+forward\.?$|^(?:click|press|use)\s+(?:the\s+)?(?:browser'?s?\s+)?forward(?:\s+button)?\.?$/i.test(step.trim())) {
-      annotated.push({ line: "await page.goForward();", kind: "action", step });
+      annotated.push({ line: "await page.goForward();", kind: "action", step, n: number });
       continue;
     }
     if (/^(?:on .+?,\s*)?(?:look for|verify|check)\b/i.test(step)) {
@@ -403,7 +405,7 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
         /^(?:on .+?,\s*)?(?:go|navigate|return)\s+back(?:\s+(?:in\s+the\s+browser|to\s+the\s+(?:previous|home)\s+page|using\s+the\s+browser(?:'s)?\s+back\s+button))?\.?$/i.test(bare)) {
       // After a new-tab click the main page never moved, so this go-back would land on the wrong page.
       if (skipBack) continue;
-      annotated.push({ line: "await page.goBack();", kind: "action", step });
+      annotated.push({ line: "await page.goBack();", kind: "action", step, n: number });
       continue;
     }
     const [id] = ids;
@@ -456,9 +458,9 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
       }
       // Top-level nav items often share a name with the dropdown entry.
       if (match.role === "link") {
-        annotated.push({ line: `await hoverNav(${jsString(match.name)});`, kind: "action", step });
+        annotated.push({ line: `await hoverNav(${jsString(match.name)});`, kind: "action", step, n: number });
       } else {
-        annotated.push({ line: `await page.getByRole(${jsString(match.role)}, { name: ${jsString(match.name)}, exact: true }).hover();`, kind: "action", step });
+        annotated.push({ line: `await page.getByRole(${jsString(match.role)}, { name: ${jsString(match.name)}, exact: true }).hover();`, kind: "action", step, n: number });
         annotated.push({ line: "await new Promise(r => setTimeout(r, 600));", kind: "guard" });
       }
       lastHover = match.name.toLowerCase();
@@ -474,7 +476,7 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
         // The link opens a second tab. Capture it, check it there, then close it.
         const tab = `tab${(tabCount += 1)}`;
         annotated.push({ line: `const ${tab}Open = page.context().waitForEvent('page');`, kind: "guard" });
-        annotated.push({ line: `await ${clickCall};`, kind: "action", step });
+        annotated.push({ line: `await ${clickCall};`, kind: "action", step, n: number });
         annotated.push({ line: `const ${tab} = await ${tab}Open;`, kind: "guard" });
         annotated.push({ line: `await ${tab}.waitForLoadState();`, kind: "guard" });
         const added = assertSections(number, tab);
@@ -489,13 +491,14 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
           line: menuItem ? `await clickNavOrMenu(${jsString(match.name)});` : `await ${target}.click();`,
           kind: "action",
           step,
+          n: number,
         });
         assertAfterClick(step, match);
         assertSections(number);
       }
     } else if (chosen && match.role === "combobox") {
       lastHover = null;
-      annotated.push({ line: `await ${target}.selectOption({ label: ${jsString(chosen)} });`, kind: "action", step });
+      annotated.push({ line: `await ${target}.selectOption({ label: ${jsString(chosen)} });`, kind: "action", step, n: number });
     } else if (credential) {
       lastHover = null;
       const origin = loginOrigin(candidates);
@@ -511,10 +514,10 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
       const source = credential.env === "QA_USER_ID" || credential.env === "QA_PASSWORD"
         ? credential.role
         : `process.env.${credential.env}`;
-      annotated.push({ line: `await ${field}.fill(${source});`, kind: "action", step });
+      annotated.push({ line: `await ${field}.fill(${source});`, kind: "action", step, n: number });
     } else if (value && ["textbox", "searchbox"].includes(match.role)) {
       lastHover = null;
-      annotated.push({ line: `await ${target}.fill(${jsString(value)});`, kind: "action", step });
+      annotated.push({ line: `await ${target}.fill(${jsString(value)});`, kind: "action", step, n: number });
     } else {
       issue(number, "Use Enter for a text field or Choose for a native dropdown.");
     }
@@ -546,7 +549,7 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
   }
 
   for (const item of annotated) {
-    if (typeof item.step !== "string") continue;
+    if (item.n || typeof item.step !== "string") continue;
     const n = (steps || []).indexOf(item.step);
     if (n >= 0) item.n = n + 1;
   }
@@ -559,8 +562,114 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
   }
   return {
     lines: annotated.map((item) => item.line), gaps, sections: groupLines(annotated, notes, checks),
+    plays: playList(annotated),
     issues, hasStart: Boolean(firstUrl), hasLogin: loginFields.size === loginInputs.size,
     actions: annotated.filter((item) => item.kind === "action").length,
     assertions: assertions.length,
   };
+}
+
+function unquote(token) {
+  return String(token || "").slice(1, -1)
+    .replace(/\\n/g, "\n").replace(/\\r/g, "\r").replace(/\\'/g, "'").replace(/\\\\/g, "\\");
+}
+
+function quotedIn(line, pattern) {
+  const match = line.match(pattern);
+  return match ? unquote(match[1]) : null;
+}
+
+// The generated line is kept for checks. The run itself follows this action.
+function actionOf(line) {
+  const named = line.match(/getByRole\('([a-zA-Z]+)', \{ name: ('(?:\\'|[^'])*')(?:, exact: true)?\s*\}/);
+  const testId = line.match(/getByTestId\(('(?:\\'|[^'])*')\)/);
+  const box = line.match(/locator\(('(?:\\'|[^'])*')\)/);
+  let target = null;
+  if (named) target = { role: named[1], name: unquote(named[2]), exact: line.includes("exact: true") };
+  else if (testId) target = { testId: unquote(testId[1]), testAttr: "data-testid" };
+  else if (box) {
+    const value = unquote(box[1]);
+    const id = value.match(/^\[id="([\s\S]*)"\]$/) || value.match(/^\[name="([\s\S]*)"\]$/)
+      || value.match(/^\[data-test="([\s\S]*)"\]$/) || value.match(/^\[id\$="--([\s\S]*)"\]$/);
+    if (id) {
+      const testAttr = value.startsWith("[id$=") ? "id-suffix" : value.startsWith("[id=") ? "id" : value.startsWith("[name=") ? "name" : "data-test";
+      target = { testId: id[1], testAttr };
+    }
+  }
+  if (/page\.goto\(/.test(line)) {
+    const url = quotedIn(line, /goto\(('(?:\\'|[^'])*')\)/);
+    return url ? { op: "open", url } : null;
+  }
+  if (/page\.goBack\(/.test(line)) return { op: "back" };
+  if (/page\.goForward\(/.test(line)) return { op: "forward" };
+  if (/hoverNav\(/.test(line)) {
+    const name = quotedIn(line, /hoverNav\(('(?:\\'|[^'])*')\)/);
+    return name ? { op: "hover", role: "link", name, exact: true } : null;
+  }
+  if (/clickNavOrMenu\(/.test(line)) {
+    const name = quotedIn(line, /clickNavOrMenu\(('(?:\\'|[^'])*')\)/);
+    return name ? { op: "click", role: "link", name, exact: true, menu: true } : null;
+  }
+  if (!target) return null;
+  if (/\.hover\(\)/.test(line)) return { op: "hover", ...target };
+  if (/\.click\(\)/.test(line)) return { op: "click", ...target };
+  if (/\.fill\(/.test(line)) {
+    const env = line.match(/\.fill\((process\.env\.(QA_(?:USER_ID|PASSWORD)(?:_\d{1,15})?)|userId|password)\)/);
+    const literal = line.match(/\.fill\(('(?:\\'|[^'])*')\)/);
+    if (env) {
+      const name = env[1] === "userId" ? "QA_USER_ID" : env[1] === "password" ? "QA_PASSWORD" : env[2];
+      return { op: "fill", ...target, env: name };
+    }
+    if (literal) return { op: "fill", ...target, value: unquote(literal[1]) };
+  }
+  if (/selectOption\(\{ label: /.test(line)) {
+    const label = quotedIn(line, /label: ('(?:\\'|[^'])*')/);
+    return label ? { op: "choose", ...target, value: label } : null;
+  }
+  if (/toBeVisible\(\)/.test(line)) return { op: "see", ...target, ...( /tab\d+\./.test(line) ? { on: "tab" } : {}) };
+  if (/toHaveURL\(/.test(line)) {
+    const path = line.match(/toHaveURL\(\/(.+)\/\);/);
+    return path ? { op: "url", path: path[1] } : null;
+  }
+  return null;
+}
+
+export function playList(annotated) {
+  const ops = [];
+  let origin = null;
+  let newTab = false;
+  for (const item of annotated || []) {
+    const line = item.line || "";
+    if (/waitForURL\(/.test(line)) {
+      const next = quotedIn(line, /=== ('(?:\\'|[^'])*')/);
+      if (next) origin = next;
+      continue;
+    }
+    if (/waitForEvent\('page'\)/.test(line)) {
+      newTab = true;
+      continue;
+    }
+    const op = actionOf(line);
+    if (!op) continue;
+    if (op.op === "fill" && op.env && origin) op.origin = origin;
+    if (op.op === "click" && newTab) {
+      op.newTab = true;
+      newTab = false;
+    }
+    ops.push({ n: item.n || 0, ...op, follow: !item.n });
+  }
+  let current = 0;
+  for (const op of ops) {
+    if (op.n) current = op.n;
+    else if (op.follow && current) op.n = current;
+    delete op.follow;
+  }
+  const first = ops.find((op) => op.n)?.n;
+  if (first) {
+    for (const op of ops) {
+      if (op.n) break;
+      op.n = first;
+    }
+  }
+  return ops;
 }

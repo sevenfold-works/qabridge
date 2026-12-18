@@ -46,7 +46,8 @@ test("one unstructured work item feeds the visit, handoff, manual case, script a
   assert.equal(await run(), 0);
   assert.ok(read("case.md").includes(expected));
   assert.doesNotMatch(read("case.md"), /Only an extra note/);
-  assert.match(read("42.spec.ts"), /name: 'Saved'.*toBeVisible/);
+  assert.match(read("steps.json"), /"name": "Saved"/);
+  assert.match(read("steps.json"), /"op": "see"/);
   assert.equal(await run(["--check"]), 0);
   assert.equal(read("pbi.txt"), `\uFEFF${text}\r\n`);
   assert.equal(fs.existsSync(path.join(folder, "description.txt")), false);

@@ -178,7 +178,7 @@ try {
   const handoff = fs.readFileSync(path.join(folder, "handoff.md"), "utf8");
   assert.match(handoff, /## Draft steps/);
   assert.match(handoff, /Recording 2:/);
-  assert.match(handoff, /S\d+\. Enter \$\{QA_PASSWORD\} in Password \[password\]\./);
+  assert.match(handoff, /S\d+\. Enter \$\{QA_PASSWORD_9100\} in Password \[password\]\./);
   assert.match(handoff, /"stepReview"/);
   assert.doesNotMatch(handoff, /help\.htm|heading "Help center"|omit-|session=|localhost/);
   assert.ok(await guide.isDisabled("#handoff-copy"));
@@ -242,14 +242,17 @@ try {
   assert.doesNotMatch(caseText.split("## Seen when recorded")[1] ?? "", /heading Reports/);
   const csv = fs.readFileSync(path.join(folder, "9100-test-case.csv"), "utf8");
   assert.match(csv, /Click the Enrollment link\.,Clicking the Enrollment link opens/);
+  assert.match(await guide.innerText("#flow-steps"), /click link Attendance/);
   assert.ok(await guide.isHidden("#step-run"), "no run before approval");
   const spec = fs.readFileSync(path.join(folder, "9100.spec.ts"), "utf8");
-  assert.match(spec, /getByRole\('link', \{ name: 'Enrollment', exact: true \}\)/);
-  assert.match(spec, /getByRole\('heading', \{ name: 'Enrollment' \}\)/);
-  assert.match(spec, /getByRole\('heading', \{ name: 'Reports', exact: true \}\)\.first\(\)\)\.toBeVisible/);
-  assert.match(spec, /page\.goto\('http:\/\/127\.0\.0\.1:\d+\/apps\.htm'\)/);
-  assert.doesNotMatch(spec, /waitForTimeout|omit-|help\.htm|qa-user|qa-pass/);
-  assert.match(spec, /\.fill\(process\.env\.QA_PASSWORD|fill\(password\)|QA_PASSWORD/);
+  const steps = fs.readFileSync(path.join(folder, "steps.json"), "utf8");
+  assert.match(spec, /steps\.json/);
+  assert.match(steps, /"name": "Enrollment"/);
+  assert.match(steps, /"op": "see"/);
+  assert.match(steps, /"name": "Reports"/);
+  assert.match(steps, /"op": "open"/);
+  assert.doesNotMatch(spec + steps, /waitForTimeout|omit-|help\.htm|qa-user|qa-pass/);
+  assert.match(steps, /"env": "QA_PASSWORD/);
 
   // Editing after a build hides the old result until it is built again.
   await guide.locator("#flow-steps li").first().locator(".row input[type=checkbox]").uncheck();
@@ -265,14 +268,17 @@ try {
   await guide.click("#flow-run");
   await see("run-verdict", "passed");
   assert.doesNotMatch(await guide.textContent("#run-log"), /qa-user|qa-pass/);
+  if (await guide.locator("#step-progress").evaluate(dialog => dialog.open)) await guide.locator("#step-progress button").click();
   defect = true;
   await guide.click("#flow-run");
   await see("run-verdict", "failed");
   // Sign-in tests print no step text, so only the verdict is checked.
   assert.match(await guide.textContent("#run-log"), /credentials stay hidden/);
+  if (await guide.locator("#step-progress").evaluate(dialog => dialog.open)) await guide.locator("#step-progress button").click();
   defect = false;
   await guide.click("#flow-run");
   await see("run-verdict", "passed");
+  if (await guide.locator("#step-progress").evaluate(dialog => dialog.open)) await guide.locator("#step-progress button").click();
 
   // Archiving a recording that a PBI used: warned first, moved aside, the PBI keeps working.
   const row = guide.locator("#rec-list .rec-row").filter({ hasText: "Sign in and two apps" });
@@ -319,9 +325,9 @@ try {
   await guide.setViewportSize({ width: 380, height: 800 });
   assert.ok(await guide.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.deepEqual(errors, []);
-  const assertions = (spec.match(/expect\(/g) ?? []).length;
+  const checks = (steps.match(/"op": "see"|"op": "url"/g) ?? []).length;
   console.log(`Two recordings, ${draft.length} draft steps, in ${exploreMs} ms of scripted exploration.`);
-  console.log(`Handoff ${Buffer.byteLength(handoff)} bytes. Script: ${assertions} assertions. Clean pass, planted defect failed, pass again. No AI at run time.`);
+  console.log(`Handoff ${Buffer.byteLength(handoff)} bytes. Steps: ${checks} checks. Clean pass, planted defect failed, pass again. No AI at run time.`);
 } finally {
   await browser.close();
   help.close();

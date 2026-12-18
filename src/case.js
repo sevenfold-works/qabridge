@@ -112,11 +112,13 @@ export function prepareCase(folder, secrets = [], given = null) {
   let sections = null;
   let summary = null;
   let reason = "";
+  let plays = null;
   if (rawScreens) {
     const screens = parseScreens(rawScreens);
     const built = actionsFromWalk({ steps, screens, expected, checks, seen: approved, landings: asList(reply.landings), anchored });
     actions = built.lines;
     sections = built.sections;
+    plays = built.plays;
     summary = {
       screens: screens.screens.length,
       controls: screens.screens.reduce((count, page) => count + page.controls.length, 0),
@@ -173,6 +175,22 @@ export function prepareCase(folder, secrets = [], given = null) {
   const caseText = redact(lines.join("\n"), secrets);
   const csvText = redact(testCaseCsv({ title, preconditions: normalize(reply.preconditions), steps, expected: placed }), secrets);
   if (reason) return { caseText, csvText, summary, problem: reason, reason: expected.length ? "no-actions" : "no-expected" };
+  if (Array.isArray(plays)) {
+    const testText = [
+      "import path from 'node:path';",
+      "import { test } from '@playwright/test';",
+      "",
+      "// The steps live in steps.json. This file only runs them.",
+      `test('PBI ${id}', async ({ page }, testInfo) => {`,
+      "  const driver = process.env.QABRIDGE_DRIVER;",
+      "  if (!driver) throw new Error('Run this test from QABridge so it can find the step driver.');",
+      "  const { drive } = await import(driver);",
+      "  await drive(page, path.join(path.dirname(testInfo.file), 'steps.json'));",
+      "});",
+      "",
+    ].join("\n");
+    return { caseText, csvText, testText, summary, plays, driverSteps: steps };
+  }
   const importLine = actions.some((line) => line.includes("expect("))
     ? "import { test, expect } from '@playwright/test';"
     : "import { test } from '@playwright/test';";
@@ -227,7 +245,8 @@ export function prepareCase(folder, secrets = [], given = null) {
 }
 
 export function buildCase(folder, secrets = [], given = null) {
-  const { caseText, csvText, testText, summary, reason, problem } = prepareCase(folder, secrets, given);
+  const prepared = prepareCase(folder, secrets, given);
+  const { caseText, csvText, testText, summary, reason, problem, plays, driverSteps } = prepared;
   fs.writeFileSync(path.join(folder, FILES.caseFile), caseText);
   fs.writeFileSync(path.join(folder, csvFileName(folder)), csvText);
   const spec = path.join(folder, specFileName(folder));
@@ -236,5 +255,15 @@ export function buildCase(folder, secrets = [], given = null) {
     return { wroteTest: false, reason, problem, summary, spec: null };
   }
   fs.writeFileSync(spec, testText);
-  return { wroteTest: true, spec, summary };
+  if (Array.isArray(plays) && Array.isArray(driverSteps)) {
+    const steps = driverSteps.map((text, index) => ({
+      n: index + 1,
+      text,
+      keep: true,
+      do: plays.filter(op => op.n === index + 1).map(({ n, ...op }) => op),
+    }));
+    const after = plays.filter(op => !op.n).map(({ n, ...op }) => op);
+    fs.writeFileSync(path.join(folder, "steps.json"), `${JSON.stringify({ steps, ...(after.length ? { after } : {}) }, null, 2)}\n`);
+  }
+  return { wroteTest: true, spec, summary, plays };
 }

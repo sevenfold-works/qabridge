@@ -157,8 +157,8 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
       csvPath: ours && caseText && fs.existsSync(path.join(folder, csvFileName(folder))) ? path.relative(cwd, path.join(folder, csvFileName(folder))) : null,
       spec: ours ? specText : null,
       specPath: ours && specText ? path.relative(cwd, spec) : null,
-      hash: ours && caseText && specText ? hash(caseText + specText) : null,
-      approved: Boolean(ours && approval && caseText && specText && approval.hash === hash(caseText + specText)),
+      hash: ours && caseText && specText ? bundleHash(caseText, specText, read(path.join(folder, STEPS))) : null,
+      approved: Boolean(ours && approval && caseText && specText && approval.hash === bundleHash(caseText, specText, read(path.join(folder, STEPS)))),
       result: ours ? read(path.join(folder, FILES.result)) : null,
     };
   }
@@ -258,7 +258,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
     let output = "";
     const sink = { write: chunk => { output = (output + chunk).slice(-20000); } };
     running = {
-      id, file, texts: keptSteps(folder), live: /\bnoteStep\(/.test(spec),
+      id, file, texts: keptSteps(folder), live: /\bnoteStep\(/.test(spec) || /"do"\s*:/.test(read(path.join(folder, STEPS)) || ""),
       done: false, outcome: null, ok: null, notes: "", output: "",
     };
     saveRun(folder, { spawn, env: { ...env, QABRIDGE_PROGRESS: file }, log: line => notes.push(line), stdout: sink, headed }).then(result => {
@@ -374,6 +374,17 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
       try {
         const reply = JSON.parse(read(path.join(folder, FILES.reply)));
         const built = buildCase(folder, secrets, composeReply(reply, steps));
+        if (built.wroteTest && Array.isArray(built.plays)) {
+          let count = 0;
+          const withDo = steps.map(step => {
+            if (!step.keep || !step.text) return { ...step, do: undefined };
+            count += 1;
+            const todo = built.plays.filter(op => op.n === count).map(({ n, ...op }) => op);
+            return { ...step, do: todo };
+          });
+          const after = built.plays.filter(op => !op.n).map(({ n, ...op }) => op);
+          fs.writeFileSync(path.join(folder, STEPS), `${JSON.stringify({ steps: withDo, ...(after.length ? { after } : {}) }, null, 2)}\n`);
+        }
         return { ...state(input.id), summary: built.summary, problem: built.problem ?? null };
       } catch (error) {
         if (error instanceof ReplyError || error instanceof ScreenError) throw new FlowError(error.message);
@@ -383,7 +394,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
     if (action === "approve") {
       const current = state(input.id);
       if (!current.case || !current.spec) throw new FlowError("There is no test script to approve yet.");
-      if (input.hash !== hash(current.case + current.spec)) throw new FlowError("The files changed. Review them again before approving.");
+      if (input.hash !== bundleHash(current.case, current.spec, read(path.join(folder, STEPS)))) throw new FlowError("The files changed. Review them again before approving.");
       fs.writeFileSync(path.join(folder, APPROVED), `${JSON.stringify({ hash: input.hash, at: new Date().toISOString() }, null, 2)}\n`);
       return state(input.id);
     }
@@ -394,4 +405,5 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
   return { command, close: () => session.discard() };
 }
 
-export const reviewHash = (caseText, specText) => hash(caseText + specText);
+const bundleHash = (caseText, specText, stepsText) => hash(`${caseText ?? ""}\n${specText ?? ""}\n${stepsText ?? ""}`);
+export const reviewHash = (caseText, specText, stepsText = "") => bundleHash(caseText, specText, stepsText);
