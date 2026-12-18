@@ -78,17 +78,29 @@ function listen() {
     }
     return {};
   }
+  // The name of this control alone. A parent menu's inner text also holds the items under it.
+  function ownName(node) {
+    const label = labelText(node);
+    if (label) return label;
+    const copy = node.cloneNode(true);
+    copy.querySelectorAll?.("ul, ol, [role=menu], [role=menubar], [class*='submenu'], [class*='dropdown']").forEach(child => child.remove());
+    return clean(copy.innerText || node.getAttribute("title") || node.getAttribute("aria-label"));
+  }
   // The menus that had to be open for this click. Outermost first.
   function menuTrail(el) {
     const trail = [];
     const seen = new Set();
+    const controlSel = "a, button, summary, [role=menuitem], [role=button], [role=link], [aria-haspopup]";
     const add = node => {
-      if (!node || node === el || trail.length >= 4) return;
-      if (!node.matches?.("a, button, [role=menuitem], [role=button], [role=link]")) return;
-      const label = name(node);
-      const kind = role(node);
-      if (!label || label === name(el) || !["button", "link", "menuitem"].includes(kind)) return;
-      const key = `${kind}\n${label.toLowerCase()}`;
+      if (!node || node === el || el.contains(node) || trail.length >= 6) return;
+      const hit = node.matches?.(controlSel) ? node : node.querySelector?.(`:scope > ${controlSel.split(", ").join(", :scope > ")}`);
+      const target = hit && hit !== el && !el.contains(hit) ? hit : node;
+      if (target === el || el.contains(target)) return;
+      const label = ownName(target) || ownName(node);
+      let kind = role(target);
+      if (!["button", "link", "menuitem"].includes(kind)) kind = "menuitem";
+      if (!label || label === name(el) || label === ownName(el)) return;
+      const key = label.toLowerCase();
       if (seen.has(key)) return;
       seen.add(key);
       trail.push({ role: kind, name: label });
@@ -98,26 +110,25 @@ function listen() {
       if (id) {
         try {
           const opener = document.querySelector(`[aria-controls="${CSS.escape(id)}"], [aria-owns="${CSS.escape(id)}"]`);
-          const hit = opener?.closest("a, button, [role=menuitem], [role=button], [role=link]");
-          if (hit) return hit;
+          if (opener && opener !== el && !menu.contains(opener)) return opener;
         } catch { /* the id is not a valid selector */ }
       }
+      const before = menu.previousElementSibling;
+      if (before) return before;
       const parent = menu.parentElement;
       if (!parent) return null;
-      return [...parent.children].find(child => child !== menu && child.matches("a, button, [role=menuitem], [role=button], [role=link], [aria-haspopup]"))
-        ?.closest("a, button, [role=menuitem], [role=button], [role=link]") ?? null;
+      return [...parent.children].find(child => child !== menu && child.matches?.(controlSel)) ?? null;
     };
-    let menu = el.parentElement?.closest("[role=menu], [role=menubar]");
+    const menus = "[role=menu], [role=menubar], ul, ol, [class*='submenu'], [class*='dropdown'], [class*='flyout']";
+    let menu = el.parentElement?.closest(menus);
     while (menu) {
       add(triggerFor(menu));
-      menu = menu.parentElement?.closest("[role=menu], [role=menubar]");
+      menu = menu.parentElement?.closest(menus);
     }
-    let item = el.closest("li");
-    while (item) {
-      const parentItem = item.parentElement?.closest("li");
-      if (!parentItem) break;
-      add([...parentItem.children].find(child => child.matches("a, button, [role=menuitem], [role=button], [role=link]")));
-      item = parentItem;
+    let popup = el.parentElement?.closest("[aria-haspopup], [aria-expanded='true']");
+    while (popup) {
+      add(popup);
+      popup = popup.parentElement?.closest("[aria-haspopup], [aria-expanded='true']");
     }
     trail.reverse();
     return trail;
@@ -286,7 +297,7 @@ export function createSession(browser) {
         if (type === "click" && Array.isArray(data.trail)) {
           const trail = [];
           for (const item of data.trail) {
-            if (trail.length >= 4) break;
+            if (trail.length >= 6) break;
             if (!item || typeof item !== "object") continue;
             const itemRole = pick(item.role, 20);
             const itemName = pick(item.name);

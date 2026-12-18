@@ -268,6 +268,15 @@ test("the browser Back button becomes goBack and exact names beat case-only dupl
   assert.equal(result.lines.join("\n").includes("ASSESSMENTS"), false);
 });
 
+test("a wait step pauses for the time the tester wrote", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [{ url: "https://example.test/", controls: [{ role: "button", name: "Save" }] }] },
+    steps: ["Wait for 5 seconds.", "Click the Save button."],
+  });
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.plays.filter(op => op.op === "wait"), [{ n: 1, op: "wait", ms: 5000 }]);
+});
+
 test("Hover opens a menu before a click", () => {
   const result = actionsFromWalk({
     screens: { screens: [{ url: "https://example.test/", controls: [

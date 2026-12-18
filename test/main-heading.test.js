@@ -57,6 +57,53 @@ test("clicking a closed submenu records the menus that had to be hovered first",
   ]);
 });
 
+test("a three-level menu records both parent hovers before the leaf click", async t => {
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { "content-type": "text/html" });
+    res.end(`<!doctype html><ul>
+      <li><a href="#">Management</a>
+        <ul><li><a href="#">Setup</a>
+          <ul><li><a href="/build.htm">Build Process</a></li></ul>
+        </li></ul>
+      </li>
+    </ul>`);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const session = createSession(browser);
+  t.after(() => session.discard().catch(() => {}));
+  const page = await session.start({ url: `http://127.0.0.1:${server.address().port}/` });
+  await page.getByRole("link", { name: "Build Process", includeHidden: true }).click({ force: true });
+  const { events } = await session.stop();
+  const click = events.find(event => event.type === "click" && event.name === "Build Process");
+  assert.deepEqual(click?.trail, [
+    { role: "link", name: "Management" },
+    { role: "link", name: "Setup" },
+  ]);
+});
+
+test("a menu built from plain boxes still records the parent names", async t => {
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { "content-type": "text/html" });
+    res.end(`<!doctype html><div>
+      <div><span>Management</span>
+        <div class="submenu"><div><span>Setup</span>
+          <div class="submenu"><a href="/build.htm">Build Process</a></div>
+        </div></div>
+      </div>
+    </div>`);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const session = createSession(browser);
+  t.after(() => session.discard().catch(() => {}));
+  const page = await session.start({ url: `http://127.0.0.1:${server.address().port}/` });
+  await page.getByRole("link", { name: "Build Process" }).click();
+  const { events } = await session.stop();
+  const click = events.find(event => event.type === "click" && event.name === "Build Process");
+  assert.deepEqual((click?.trail ?? []).map(item => item.name), ["Management", "Setup"]);
+});
+
 test("the recorded journey names each page's own heading", async t => {
   const pages = {
     "/index.htm": '<a href="/contact.htm">Contact Us</a>',

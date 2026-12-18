@@ -108,6 +108,7 @@ export function writeHandoff(folder, secrets = [], journey = "", { draft = "" } 
       '- "Hover over the Programs link."',
       '- "Click the Reports link."',
       '- "Go back." (the browser Back button)',
+      '- "Wait for 5 seconds."',
       '- "Enter North in Region [region]."',
       '- "Choose Standard [plan]." (a native dropdown with an id)',
       "For environment sign-in, keep both placeholders exactly as written, including the PBI number. Never ask for or include real credentials.",

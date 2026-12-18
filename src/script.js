@@ -428,8 +428,16 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
       issue(number, "Control id not collected. Check screens.json or collect again.", ` [${id}]`);
       continue;
     }
+    const waited = bare.match(/^(?:wait|pause)(?:\s+for)?\s+(\d+(?:\.\d+)?)\s*(milliseconds?|ms|seconds?|secs?|s)\.?$/i);
+    if (waited) {
+      const amount = Number(waited[1]);
+      const ms = /^(?:milliseconds?|ms)$/i.test(waited[2]) ? Math.round(amount) : Math.round(amount * 1000);
+      if (!(ms > 0) || ms > 120000) issue(number, "Wait from 1 millisecond up to 120 seconds.");
+      else annotated.push({ line: `await new Promise(r => setTimeout(r, ${ms})); // wait`, kind: "action", step, n: number });
+      continue;
+    }
     if (!click && !hover && !value && !chosen) {
-      issue(number, "Use Click, Hover, Enter <value> in <field>, or Choose <value> [id]. See handoff.md.");
+      issue(number, "Use Click, Hover, Wait for 5 seconds, Enter <value> in <field>, or Choose <value> [id]. See handoff.md.");
       continue;
     }
     const targetText = value ? text.replace(/^.*?\bin\s+/, "") : text;
@@ -595,6 +603,10 @@ function actionOf(line) {
       const testAttr = value.startsWith("[id$=") ? "id-suffix" : value.startsWith("[id=") ? "id" : value.startsWith("[name=") ? "name" : "data-test";
       target = { testId: id[1], testAttr };
     }
+  }
+  if (/\/\/ wait\s*$/.test(line)) {
+    const ms = Number(line.match(/setTimeout\(r, (\d+)\)/)?.[1]);
+    return ms > 0 ? { op: "wait", ms } : null;
   }
   if (/page\.goto\(/.test(line)) {
     const url = quotedIn(line, /goto\(('(?:\\'|[^'])*')\)/);

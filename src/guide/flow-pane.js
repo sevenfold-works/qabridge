@@ -141,6 +141,7 @@ function draw(state) {
   }
   show("step-review", Boolean(state.plan));
   drawSteps(state.plan ?? []);
+  if (state.clickDelayMs !== undefined && state.clickDelayMs !== null) el("click-delay").value = state.clickDelayMs;
   show("review-output", Boolean(state.case));
   el("flow-case").textContent = state.case ?? "";
   el("flow-csv-path").textContent = state.csvPath ? `Azure DevOps import file: ${state.csvPath}` : "";
@@ -156,9 +157,10 @@ function draw(state) {
 function actionText(step) {
   const ops = Array.isArray(step.do) ? step.do : [];
   return ops
-    .filter(op => ["open", "hover", "click", "fill", "choose", "back", "forward"].includes(op.op))
+    .filter(op => ["open", "hover", "click", "fill", "choose", "back", "forward", "wait"].includes(op.op))
     .map(op => {
       if (op.op === "open") return `Open ${op.url}`;
+      if (op.op === "wait") return `Wait ${op.ms} ms`;
       if (op.op === "back" || op.op === "forward") return op.op === "back" ? "Go back" : "Go forward";
       if (op.op === "fill" || op.op === "choose") return `${op.op} ${op.role || "field"} ${op.name || ""}`.trim();
       return `${op.op} ${op.role || ""} ${op.name || ""}`.trim();
@@ -197,7 +199,45 @@ function stepItem(step) {
   };
   const row = document.createElement("div");
   row.className = "row";
-  row.append(keep, num, text, move("↑", -1), move("↓", 1));
+  const insert = (label, aria, fill) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "icon";
+    button.textContent = label;
+    button.setAttribute("aria-label", aria);
+    button.onclick = () => {
+      const next = stepItem({ id: "", text: fill, keep: true, source: "tester", check: step.check === true && label === "⧉" });
+      li.after(next);
+      changed();
+      next.querySelector("input[type=text]").focus();
+    };
+    return button;
+  };
+  const handle = document.createElement("span");
+  handle.className = "handle";
+  handle.textContent = "⠿";
+  handle.title = "Drag to move";
+  handle.addEventListener("mousedown", event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    li.classList.add("dragging");
+    const moveTo = clientY => {
+      const rows = [...el("flow-steps").children].filter(row => row !== li);
+      const next = rows.find(row => clientY < row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2);
+      if (next) next.before(li);
+      else el("flow-steps").append(li);
+    };
+    const onMove = move => moveTo(move.clientY);
+    const onUp = () => {
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+      li.classList.remove("dragging");
+      changed();
+    };
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
+  });
+  row.append(handle, keep, num, text, move("↑", -1), move("↓", 1), insert("+", "Add a step below", ""), insert("⧉", "Copy this step below", step.text));
   if (step.source === "tester") {
     const remove = document.createElement("button");
     remove.type = "button";
@@ -287,6 +327,14 @@ el("step-add").onclick = () => {
   el("flow-steps").append(li);
   changed();
   li.querySelector("input[type=text]").focus();
+};
+el("step-all").onclick = () => {
+  for (const box of el("flow-steps").querySelectorAll(".row input[type=checkbox]")) box.checked = true;
+  changed();
+};
+el("step-none").onclick = () => {
+  for (const box of el("flow-steps").querySelectorAll(".row input[type=checkbox]")) box.checked = false;
+  changed();
 };
 
 // Looking up a saved PBI must not lock the page while the tester keeps typing.
@@ -382,7 +430,7 @@ el("flow-read").onclick = () => perform(async () => {
 });
 
 el("flow-build").onclick = () => perform(async () => {
-  const state = await call("build", { id: el("flow-number").value.trim(), steps: editedSteps() });
+  const state = await call("build", { id: el("flow-number").value.trim(), steps: editedSteps(), clickDelayMs: Number(el("click-delay").value) });
   draw(state);
   const s = state.summary;
   el("build-summary").textContent = s ? `${s.steps} steps · ${s.actions} actions · ${s.assertions} automated checks · ${s.issues.length} unresolved` : "";

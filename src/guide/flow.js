@@ -160,6 +160,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
       hash: ours && caseText && specText ? bundleHash(caseText, specText, read(path.join(folder, STEPS))) : null,
       approved: Boolean(ours && approval && caseText && specText && approval.hash === bundleHash(caseText, specText, read(path.join(folder, STEPS)))),
       result: ours ? read(path.join(folder, FILES.result)) : null,
+      clickDelayMs: ours ? delayOf(read(path.join(folder, STEPS))) : 500,
     };
   }
 
@@ -383,7 +384,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
             return { ...step, do: todo };
           });
           const after = built.plays.filter(op => !op.n).map(({ n, ...op }) => op);
-          fs.writeFileSync(path.join(folder, STEPS), `${JSON.stringify({ steps: withDo, ...(after.length ? { after } : {}) }, null, 2)}\n`);
+          fs.writeFileSync(path.join(folder, STEPS), `${JSON.stringify({ steps: withDo, clickDelayMs: delayOf(JSON.stringify({ clickDelayMs: input.clickDelayMs })), ...(after.length ? { after } : {}) }, null, 2)}\n`);
         }
         return { ...state(input.id), summary: built.summary, problem: built.problem ?? null };
       } catch (error) {
@@ -405,5 +406,16 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
   return { command, close: () => session.discard() };
 }
 
+function delayOf(stepsText) {
+  try {
+    const raw = JSON.parse(stepsText || "null")?.clickDelayMs;
+    if (raw === undefined || raw === null || raw === "") return 500;
+    const ms = Number(raw);
+    if (!Number.isFinite(ms) || ms < 0) return 500;
+    return Math.min(10000, Math.round(ms));
+  } catch {
+    return 500;
+  }
+}
 const bundleHash = (caseText, specText, stepsText) => hash(`${caseText ?? ""}\n${specText ?? ""}\n${stepsText ?? ""}`);
 export const reviewHash = (caseText, specText, stepsText = "") => bundleHash(caseText, specText, stepsText);
