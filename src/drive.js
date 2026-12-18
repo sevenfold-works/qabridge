@@ -32,6 +32,20 @@ function control(page, op) {
   return page.getByRole(op.role, { name: op.name, exact: op.exact !== false });
 }
 
+async function shown(page, op) {
+  const primary = control(page, op);
+  if (!op.name || await primary.count()) return primary;
+  return page.getByText(op.name, { exact: true });
+}
+
+function clickDelay(body) {
+  const raw = body?.clickDelayMs;
+  if (raw === undefined || raw === null || raw === "") return 500;
+  const ms = Number(raw);
+  if (!Number.isFinite(ms) || ms < 0) return 500;
+  return Math.min(10000, Math.round(ms));
+}
+
 function secret(name) {
   if (process.env[name]) return process.env[name];
   if (name.startsWith("QA_USER_ID_")) return process.env.QA_USER_ID;
@@ -64,7 +78,7 @@ export async function drive(startPage, stepsRef) {
   const body = JSON.parse(fs.readFileSync(stepsFile(stepsRef), "utf8"));
   const play = loadPlay(body);
   const login = play.some(step => step.do.some(op => op.env));
-  const state = { page: startPage, returns: [], lastHubUrl: null, current: "starting", tab: null };
+  const state = { page: startPage, returns: [], lastHubUrl: null, current: "starting", tab: null, delay: clickDelay(body) };
   if (login) {
     test.setTimeout(120000);
     process.env.PLAYWRIGHT_NO_COPY_PROMPT = "1";
@@ -104,29 +118,36 @@ async function perform(state, op, login) {
     await page().goForward();
     return;
   }
+  if (op.op === "wait") {
+    await new Promise(resolve => setTimeout(resolve, op.ms));
+    return;
+  }
   if (op.op === "hover") {
-    const target = op.role === "link" ? control(page(), op).first() : control(page(), op);
+    if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay));
+    const found = await shown(page(), op);
+    const target = op.role === "link" ? found.first() : found;
     await target.hover();
     await new Promise(resolve => setTimeout(resolve, 600));
     return;
   }
   if (op.op === "click") {
+    if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay));
     if (op.newTab) {
       const opened = page().context().waitForEvent("page");
-      await control(page(), op).click();
+      await (await shown(page(), op)).click();
       state.tab = await opened;
       await state.tab.waitForLoadState().catch(() => {});
       return;
     }
     const run = async () => {
       if (op.menu) {
-        const item = control(page(), op);
+        const item = await shown(page(), op);
         await item.first().waitFor({ state: "visible", timeout: 10000 });
         const total = await item.count();
         await (total > 1 ? item.nth(total - 1) : item.first()).click();
         return;
       }
-      await control(page(), op).click();
+      await (await shown(page(), op)).click();
     };
     if (login) await clickAndFollow(state, run);
     else await run();

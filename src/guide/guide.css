@@ -368,6 +368,9 @@ body:not(.flow-mode) #flow { display: none; }
 #flow-steps .issue { color: var(--error); }
 #flow-steps label.seen { display: flex; gap: 6px; align-items: flex-start; margin: 2px 0 0 3.2em; font-weight: 400; font-size: 13px; color: var(--dim); }
 #flow-steps li.dropped label.seen { display: none; }
+#flow-steps li.dragging { opacity: .45; }
+#flow-steps .handle { cursor: grab; color: var(--dim); padding: 0 4px; }
+#click-delay { width: 8em; }
 #rec-live h3::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--error); margin-right: 8px; }
 #rec-live.paused h3::before { background: var(--dim); }
 #run-verdict.passed { color: var(--brand); font-weight: 600; }

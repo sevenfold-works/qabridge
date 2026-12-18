@@ -86,8 +86,14 @@
       </section>
       <section class="flow-step" id="step-review" aria-labelledby="review-title" hidden>
         <h2 id="review-title"><span class="step">4</span>Review and approve</h2>
-        <p>These steps come from your recording. Copilot's suggestions are marked. Untick a step to leave it out, move steps, or edit the text. You own the final list.</p>
+        <p>These steps come from your recording. Copilot's suggestions are marked. Untick a step to leave it out, move steps, or edit the text. You own the final list. Use + to add a step below, or copy to repeat a step. A wait step looks like "Wait for 5 seconds."</p>
+        <div class="actions start">
+          <button type="button" id="step-all">Select all</button>
+          <button type="button" id="step-none">Deselect all</button>
+        </div>
         <ol id="flow-steps"></ol>
+        <label for="click-delay">Pause before each click, in milliseconds</label>
+        <input id="click-delay" type="number" min="0" max="10000" step="100" value="500">
         <div class="actions start">
           <button id="step-add">Add a step</button>
           <button id="flow-build" class="primary">Build test case</button>
