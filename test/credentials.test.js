@@ -45,22 +45,19 @@ test("handoff and case keep placeholders, and only the running test resolves the
     assert.ok(text.includes("${QA_PASSWORD}"));
   }
   const spec = read(folder, "777.spec.ts");
-  assert.match(spec, /function noteStep/);
-  assert.match(spec, /noteStep\(1\)/);
-  assert.match(spec, /noteStep\(3\)/);
-  assert.match(spec, /String\(n\) \+ '\\n'/);
-  assert.match(spec, /process\.env\.QA_USER_ID/);
-  assert.match(spec, /process\.env\.QA_PASSWORD/);
-  assert.match(spec, /process\.env\.PLAYWRIGHT_NO_COPY_PROMPT = '1'/);
-  assert.match(spec, /clickAndFollow/);
-  assert.match(spec, /backOrClose/);
-  assert.match(spec, /setTimeout\(120000\)/);
-  assert.ok(spec.indexOf("throw new Error") < spec.indexOf("page.goto"));
-  assert.match(spec, /url\.origin === 'https:\/\/example\.test'/);
-  assert.match(spec, /\.fill\(userId\)/);
-  assert.match(spec, /input\[type="password"\].*\.fill\(password\)/);
-  assert.doesNotMatch(spec, /\.fill\(['"]/);
-  assert.match(spec, /trace: 'off', screenshot: 'off', video: 'off'/);
+  const steps = JSON.parse(read(folder, "steps.json"));
+  const fills = steps.steps.flatMap(step => step.do || []).filter(op => op.op === "fill");
+  const driver = fs.readFileSync(new URL("../src/drive.js", import.meta.url), "utf8");
+  assert.match(spec, /steps\.json/);
+  assert.doesNotMatch(spec, /dummy|fill\(/);
+  assert.doesNotMatch(JSON.stringify(steps), /dummy/);
+  assert.ok(fills.some(op => op.env === "QA_USER_ID"));
+  assert.ok(fills.some(op => op.env === "QA_PASSWORD"));
+  assert.match(driver, /clickAndFollow/);
+  assert.match(driver, /backOrClose/);
+  assert.match(driver, /PLAYWRIGHT_NO_COPY_PROMPT/);
+  assert.match(driver, /setTimeout\(120000\)/);
+  assert.match(driver, /input\[type="password"\]/);
 });
 
 test("missing, unsupported or embedded login references cannot produce a runnable test", () => {
@@ -162,11 +159,9 @@ test("login specs restore a saved page instead of browser Back or last-tab close
   }));
   assert.equal(buildCase(folder).wroteTest, true);
   const spec = read(folder, "777.spec.ts");
-  assert.match(spec, /const returns = \[\]/);
-  assert.match(spec, /lastHubUrl/);
-  assert.match(spec, /backOrClose/);
-  assert.match(spec, /noteLeave/);
+  const steps = JSON.parse(read(folder, "steps.json"));
+  assert.ok(steps.steps.some(step => (step.do || []).some(op => op.op === "back")));
   assert.doesNotMatch(spec, /await page\.goBack\(/);
-  assert.doesNotMatch(spec, /isApps|appsUrl|sameTab|Motor Pool Reservation System.*waitFor/);
   assert.doesNotMatch(spec, /page\.waitForTimeout/);
+  assert.match(fs.readFileSync(new URL("../src/drive.js", import.meta.url), "utf8"), /backOrClose/);
 });

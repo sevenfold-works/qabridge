@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { loginEnvForPbi } from "./dotenv.js";
 import { FILES, pbiId, specFileName } from "./paths.js";
 import { childEnv } from "./record.js";
@@ -34,7 +35,10 @@ export async function saveRun(folder, { spawn, env = process.env, log, stdout, s
     return { ok: true, reason: "exists" };
   }
   const source = fs.readFileSync(spec, "utf8");
-  const login = /\bprocess\.env\.QA_(USER_ID|PASSWORD)(?:_\d{1,15})?\b/.test(source);
+  const stepsFile = path.join(folder, "steps.json");
+  const stepsText = fs.existsSync(stepsFile) ? fs.readFileSync(stepsFile, "utf8") : "";
+  const login = /\bprocess\.env\.QA_(USER_ID|PASSWORD)(?:_\d{1,15})?\b/.test(source)
+    || /"env"\s*:\s*"QA_(USER_ID|PASSWORD)(?:_\d{1,15})?"/.test(stepsText);
   const scoped = loginEnvForPbi(env, pbiId(folder));
   if (login && screenshot) {
     log("Screenshots are disabled for tests that use sign-in credentials. Run without --screenshot.");
@@ -45,16 +49,21 @@ export async function saveRun(folder, { spawn, env = process.env, log, stdout, s
     return { ok: false, reason: "missing-login" };
   }
   const statements = source.split(/\r?\n/).filter((line) => /^\s*await\s/.test(line));
-  if (statements.length && statements.every((line) => /^\s*await page\.goto\(/.test(line))) {
+  const onlyOpens = stepsText
+    ? /"op"\s*:\s*"open"/.test(stepsText) && !/"op"\s*:\s*"(?!open")/.test(stepsText)
+    : statements.length && statements.every((line) => /^\s*await page\.goto\(/.test(line));
+  if (onlyOpens) {
     log("This test only opens a page. No run recorded. Use --check and review the reply before rebuilding.");
     return { ok: false, reason: "navigation-only" };
   }
   let specToRun = spec;
+  let shotDir = "";
   if (screenshot) {
     const runDir = path.join(folder, "runs", runStamp());
     fs.mkdirSync(runDir, { recursive: true });
     fs.writeFileSync(path.join(runDir, "run.spec.ts"), instrumentSpec(source, runDir));
     specToRun = path.join(runDir, "run.spec.ts");
+    shotDir = runDir;
     log(`Screenshots: runs/${path.basename(runDir)}`);
   }
   let cli = "";
@@ -65,6 +74,8 @@ export async function saveRun(folder, { spawn, env = process.env, log, stdout, s
     return { ok: false, reason: "missing-playwright" };
   }
   const runnerEnv = childEnv(scoped, login);
+  runnerEnv.QABRIDGE_DRIVER = pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), "drive.js")).href;
+  if (shotDir) runnerEnv.QABRIDGE_SHOTS = shotDir;
   if (login) delete runnerEnv.DEBUG;
   const options = login
     ? ["--trace=off", "--reporter=dot", "--output", path.resolve(folder, "runs", runStamp())]

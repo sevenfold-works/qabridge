@@ -301,6 +301,7 @@ test("a submenu click hovers the menus that hide it, then clicks the leaf", () =
   const refs = script.indexOf("getByRole('menuitem', { name: 'References', exact: true }).hover()");
   const leaf = script.indexOf("getByRole('menuitem', { name: 'Supporting Documents', exact: true }).click()");
   assert.ok(help >= 0 && refs > help && leaf > refs, script);
+  assert.deepEqual(result.plays.filter(op => op.op !== "open").map(op => op.op), ["hover", "hover", "click"]);
 });
 
 test("a collected menu item is a click, not a missing control", () => {

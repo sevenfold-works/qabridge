@@ -153,6 +153,19 @@ function draw(state) {
 }
 
 // The tester's list. Numbers count kept steps only, matching the test case.
+function actionText(step) {
+  const ops = Array.isArray(step.do) ? step.do : [];
+  return ops
+    .filter(op => ["open", "hover", "click", "fill", "choose", "back", "forward"].includes(op.op))
+    .map(op => {
+      if (op.op === "open") return `Open ${op.url}`;
+      if (op.op === "back" || op.op === "forward") return op.op === "back" ? "Go back" : "Go forward";
+      if (op.op === "fill" || op.op === "choose") return `${op.op} ${op.role || "field"} ${op.name || ""}`.trim();
+      return `${op.op} ${op.role || ""} ${op.name || ""}`.trim();
+    })
+    .join(", ");
+}
+
 function stepItem(step) {
   const li = document.createElement("li");
   li.dataset.id = step.id;
@@ -200,6 +213,7 @@ function stepItem(step) {
     step.reason ? `Copilot: ${step.reason}` : "",
     step.note ?? "",
     step.url ? `On ${step.heading || step.url}` : "",
+    actionText(step),
   ].filter(Boolean).join(" · ");
   const problem = document.createElement("small");
   problem.className = "issue";
