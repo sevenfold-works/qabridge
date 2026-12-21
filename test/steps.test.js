@@ -35,6 +35,63 @@ const second = {
 };
 const keep = new Set([`${app}/index.htm`, `${app}/apps.htm`]);
 
+test("recorded hover, press, double-click, drag and dialog become steps", () => {
+  const steps = draftSteps([{
+    screens: [{ url: `${app}/apps.htm`, controls: [] }],
+    events: [
+      { type: "screen", tab: 1, url: `${app}/apps.htm`, heading: "Apps" },
+      { type: "hover", tab: 1, role: "button", name: "Help", url: `${app}/apps.htm` },
+      { type: "click", tab: 1, role: "menuitem", name: "References", url: `${app}/apps.htm`, trail: [{ role: "button", name: "Help" }] },
+      { type: "press", tab: 1, key: "Enter", url: `${app}/apps.htm` },
+      { type: "dblclick", tab: 1, role: "link", name: "Attendance", url: `${app}/apps.htm` },
+      { type: "drag", tab: 1, role: "button", name: "Card", toRole: "button", toName: "Done", url: `${app}/apps.htm` },
+      { type: "click", tab: 1, role: "button", name: "Notify", url: `${app}/apps.htm` },
+      { type: "dialog", tab: 1, kind: "alert", message: "Saved", url: `${app}/apps.htm` },
+    ],
+  }], new Set([`${app}/apps.htm`]));
+  assert.deepEqual(steps.map(step => step.text), [
+    `Open ${app}/apps.htm.`,
+    "Hover the Help button.",
+    "Click the References menuitem.",
+    "Press Enter.",
+    "Double-click the Attendance link.",
+    "Drag the Card button to the Done button.",
+    "Click the Notify button.",
+    "Accept the alert dialog.",
+  ]);
+});
+
+test("a hover of the same control that is then clicked is not a separate step", () => {
+  const steps = draftSteps([{
+    screens: [{ url: `${app}/apps.htm`, controls: [] }],
+    events: [
+      { type: "screen", tab: 1, url: `${app}/apps.htm`, heading: "Apps" },
+      { type: "hover", tab: 1, role: "link", name: "Attendance", url: `${app}/apps.htm` },
+      { type: "click", tab: 1, role: "link", name: "Attendance", url: `${app}/apps.htm` },
+    ],
+  }], new Set([`${app}/apps.htm`]));
+  assert.deepEqual(steps.map(step => step.text), [
+    `Open ${app}/apps.htm.`,
+    "Click the Attendance link.",
+  ]);
+});
+
+test("a click that opened the menu does not invent a hover", () => {
+  const steps = draftSteps([{
+    screens: [{ url: `${app}/apps.htm`, controls: [] }],
+    events: [
+      { type: "screen", tab: 1, url: `${app}/apps.htm`, heading: "Apps" },
+      { type: "click", tab: 1, role: "button", name: "Help", url: `${app}/apps.htm` },
+      { type: "click", tab: 1, role: "menuitem", name: "References", url: `${app}/apps.htm`, trail: [{ role: "button", name: "Help" }] },
+    ],
+  }], new Set([`${app}/apps.htm`]));
+  assert.deepEqual(steps.map(step => step.text), [
+    `Open ${app}/apps.htm.`,
+    "Click the Help button.",
+    "Click the References menuitem.",
+  ]);
+});
+
 test("a click inside closed menus keeps the hover path in front of the leaf", () => {
   const steps = draftSteps([{
     screens: [{ url: `${app}/apps.htm`, controls: [] }],

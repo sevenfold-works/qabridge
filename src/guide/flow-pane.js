@@ -140,6 +140,7 @@ function draw(state) {
     if (state.reply && !el("flow-reply").value) el("flow-reply").value = state.reply;
   }
   show("step-review", Boolean(state.plan));
+  el("review-doc-path").textContent = state.reviewPath ? `Saved as ${state.reviewPath}.` : "";
   drawSteps(state.plan ?? []);
   if (state.clickDelayMs !== undefined && state.clickDelayMs !== null) el("click-delay").value = state.clickDelayMs;
   show("review-output", Boolean(state.case));
@@ -157,11 +158,14 @@ function draw(state) {
 function actionText(step) {
   const ops = Array.isArray(step.do) ? step.do : [];
   return ops
-    .filter(op => ["open", "hover", "click", "fill", "choose", "back", "forward", "wait"].includes(op.op))
+    .filter(op => ["open", "hover", "click", "dblclick", "drag", "press", "dialog", "fill", "choose", "back", "forward", "wait"].includes(op.op))
     .map(op => {
       if (op.op === "open") return `Open ${op.url}`;
       if (op.op === "wait") return `Wait ${op.ms} ms`;
       if (op.op === "back" || op.op === "forward") return op.op === "back" ? "Go back" : "Go forward";
+      if (op.op === "press") return `Press ${op.key}`;
+      if (op.op === "dialog") return `${op.action} dialog`;
+      if (op.op === "drag") return `drag ${op.name || ""} to ${op.toName || ""}`.trim();
       if (op.op === "fill" || op.op === "choose") return `${op.op} ${op.role || "field"} ${op.name || ""}`.trim();
       return `${op.op} ${op.role || ""} ${op.name || ""}`.trim();
     })
@@ -427,6 +431,19 @@ el("flow-read").onclick = () => perform(async () => {
   el("build-summary").textContent = "";
   el("build-problem").textContent = "";
   el("step-review").scrollIntoView({ block: "start" });
+});
+
+el("review-export").onclick = () => perform(async () => {
+  draw(await call("exportDoc", { id: el("flow-number").value.trim() }));
+});
+el("review-upload").onchange = () => perform(async () => {
+  const file = el("review-upload").files?.[0];
+  el("review-upload").value = "";
+  if (!file) return;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bin = "";
+  for (const byte of bytes) bin += String.fromCharCode(byte);
+  draw(await call("importDoc", { id: el("flow-number").value.trim(), name: file.name, raw: btoa(bin), base64: true }));
 });
 
 el("flow-build").onclick = () => perform(async () => {

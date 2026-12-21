@@ -289,15 +289,17 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
     }
   }
 
-  function namedControls(text, { click = false, hover = false } = {}) {
-    const role = (click || hover) && text.match(/\b(link|button|switch|tab|menuitem)\.?$/i)?.[1]?.toLowerCase();
-    const roles = (click || hover) ? ["button", "link", "switch", "tab", "menuitem"] : ["textbox", "searchbox"];
+  function namedControls(text, { click = false, hover = false, dblclick = false, drag = false } = {}) {
+    const action = click || hover || dblclick || drag;
+    const role = action && text.match(/\b(link|button|switch|tab|menuitem)\.?$/i)?.[1]?.toLowerCase();
+    const roles = action ? ["button", "link", "switch", "tab", "menuitem", "checkbox", "radio", "option"] : ["textbox", "searchbox"];
     const target = text
-      .replace(/^.*?\b(?:click|hover)\s+(?:on\s+|over\s+)?/, "")
+      .replace(/^.*?\b(?:double-click|click|hover|drag)\s+(?:on\s+|over\s+)?/, "")
       .replace(/\.$/, "")
       .replace(/\s+in\s+the\s+.+/, "")
+      .replace(/\s+to\s+the\s+.+$/, "")
       .replace(/\s+menu$/, "");
-    const label = target.replace(/^the\s+/, "").replace(/\s+(?:link|button|switch|tab|menuitem|field|textbox|searchbox|menu)$/, "");
+    const label = target.replace(/^the\s+/, "").replace(/\s+(?:link|button|switch|tab|menuitem|field|textbox|searchbox|menu|checkbox|radio|option|control)$/, "");
     return controls.filter((item) => roles.includes(item.role) &&
       (item.name.toLowerCase() === target || ((!role || item.role === role) && item.name.toLowerCase() === label)));
   }
@@ -412,6 +414,10 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
     const text = bare.toLowerCase();
     const click = /^(?:on .+?,\s*)?click\b/.test(text);
     const hover = /^(?:on .+?,\s*)?hover\b/.test(text);
+    const dblclick = /^(?:on .+?,\s*)?double-click\b/.test(text);
+    const drag = /^(?:on .+?,\s*)?drag\b/.test(text);
+    const press = bare.match(/^(?:on .+?,\s*)?press\s+(Enter|Escape|Tab|Space|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End)\b/i);
+    const dialog = bare.match(/^(accept|dismiss)\s+the\s+(\w+)\s+dialog\.?$/i);
     const value = typedValue(step);
     const credential = credentialKind(value);
     if (step.includes("${") && (!credential || step.split("${").length !== 2)) {
@@ -419,11 +425,15 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
       continue;
     }
     const chosen = chosenValue(step);
-    if (ids.length > 1 || [click, hover, value, chosen].filter(Boolean).length > 1 ||
-        /\b(?:and|then)\s+(?:click|hover|enter|fill|choose|select)\b/.test(text)) {
+    if (ids.length > 1 || [click, hover, dblclick, drag, Boolean(press), value, chosen].filter(Boolean).length > 1 ||
+        /\b(?:and|then)\s+(?:click|hover|double-click|drag|press|enter|fill|choose|select)\b/.test(text)) {
       issue(number, "Split this into one action per step.");
       continue;
     }
+    const nextDialog = String(steps[index + 1] || "").match(/^(accept|dismiss)\s+the\s+\w+\s+dialog\.?$/i);
+    const dialogLine = nextDialog
+      ? `page.once('dialog', dialog => dialog.${nextDialog[1].toLowerCase() === "dismiss" ? "dismiss" : "accept"}());`
+      : "";
     if (id && !byId.has(id)) {
       issue(number, "Control id not collected. Check screens.json or collect again.", ` [${id}]`);
       continue;
@@ -436,12 +446,32 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
       else annotated.push({ line: `await new Promise(r => setTimeout(r, ${ms})); // wait`, kind: "action", step, n: number });
       continue;
     }
-    if (!click && !hover && !value && !chosen) {
-      issue(number, "Use Click, Hover, Wait for 5 seconds, Enter <value> in <field>, or Choose <value> [id]. See handoff.md.");
+    if (dialog) {
+      continue;
+    }
+    if (press) {
+      lastHover = null;
+      if (dialogLine) annotated.push({ line: dialogLine, kind: "guard" });
+      const key = press[1];
+      const on = bare.match(/\bon the (.+)$/i);
+      if (on) {
+        const matches = namedControls(on[1].toLowerCase(), { click: true });
+        if (matches.length !== 1) {
+          issue(number, "No matching control. Copy its name and [id] from handoff.md or collect it again.");
+          continue;
+        }
+        annotated.push({ line: `await ${actionTarget(matches[0])}.press(${jsString(key)});`, kind: "action", step, n: number });
+      } else {
+        annotated.push({ line: `await page.keyboard.press(${jsString(key)});`, kind: "action", step, n: number });
+      }
+      continue;
+    }
+    if (!click && !hover && !dblclick && !drag && !value && !chosen) {
+      issue(number, "Use Click, Hover, Double-click, Drag, Press, Wait for 5 seconds, Enter <value> in <field>, or Choose <value> [id]. See handoff.md.");
       continue;
     }
     const targetText = value ? text.replace(/^.*?\bin\s+/, "") : text;
-    const matches = id ? byId.get(id) : namedControls(targetText, { click, hover });
+    const matches = id ? byId.get(id) : namedControls(targetText, { click, hover, dblclick, drag });
     if (!matches.length) {
       issue(number, "No matching control. Copy its name and [id] from handoff.md or collect it again.");
       continue;
@@ -459,6 +489,7 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
     }
     const match = candidates[0];
     const target = actionTarget(match);
+    if (dialogLine && (click || dblclick || drag)) annotated.push({ line: dialogLine, kind: "guard" });
     if (hover) {
       if (!["button", "link", "switch", "tab", "menuitem"].includes(match.role)) {
         issue(number, "Hover a link, button, or menu item from handoff.md.");
@@ -472,6 +503,18 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
         annotated.push({ line: "await new Promise(r => setTimeout(r, 600));", kind: "guard" });
       }
       lastHover = match.name.toLowerCase();
+    } else if (dblclick) {
+      lastHover = null;
+      annotated.push({ line: `await ${target}.dblclick();`, kind: "action", step, n: number });
+    } else if (drag) {
+      lastHover = null;
+      const destText = text.replace(/^.*?\bto the\s+/, "");
+      const dest = namedControls(destText, { drag: true });
+      if (dest.length !== 1) {
+        issue(number, "No matching drop target. Copy its name from handoff.md or collect it again.");
+        continue;
+      }
+      annotated.push({ line: `await ${target}.dragTo(${actionTarget(dest[0])});`, kind: "action", step, n: number });
     } else if (click) {
       const homes = id ? [...new Set(matches.map((item) => item.url))]
         : pages.filter((page) => page.controls?.some((item) =>
@@ -614,6 +657,11 @@ function actionOf(line) {
   }
   if (/page\.goBack\(/.test(line)) return { op: "back" };
   if (/page\.goForward\(/.test(line)) return { op: "forward" };
+  if (/page\.once\('dialog'/.test(line)) return { op: "dialog", action: /dismiss/.test(line) ? "dismiss" : "accept" };
+  if (/page\.keyboard\.press\(/.test(line)) {
+    const key = quotedIn(line, /press\(('(?:\\'|[^'])*')\)/);
+    return key ? { op: "press", key } : null;
+  }
   if (/hoverNav\(/.test(line)) {
     const name = quotedIn(line, /hoverNav\(('(?:\\'|[^'])*')\)/);
     return name ? { op: "hover", role: "link", name, exact: true } : null;
@@ -624,6 +672,15 @@ function actionOf(line) {
   }
   if (!target) return null;
   if (/\.hover\(\)/.test(line)) return { op: "hover", ...target };
+  if (/\.dblclick\(\)/.test(line)) return { op: "dblclick", ...target };
+  if (/\.press\(/.test(line)) {
+    const key = quotedIn(line, /press\(('(?:\\'|[^'])*')\)/);
+    return key ? { op: "press", key, ...target } : null;
+  }
+  if (/\.dragTo\(/.test(line)) {
+    const dest = line.match(/dragTo\(page\.getByRole\('([a-zA-Z]+)', \{ name: ('(?:\\'|[^'])*')/);
+    return dest ? { op: "drag", ...target, toRole: dest[1], toName: unquote(dest[2]) } : null;
+  }
   if (/\.click\(\)/.test(line)) return { op: "click", ...target };
   if (/\.fill\(/.test(line)) {
     const env = line.match(/\.fill\((process\.env\.(QA_(?:USER_ID|PASSWORD)(?:_\d{1,15})?)|userId|password)\)/);

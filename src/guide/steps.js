@@ -34,13 +34,14 @@ export function mergeRecordings(recordings) {
     for (const event of recording.events) events.push({ ...event, rec });
   });
   for (const event of events) {
-    if (!["click", "fill", "select"].includes(event.type) || !event.name || !event.url) continue;
+    if (!["click", "fill", "select", "hover", "dblclick", "drag"].includes(event.type) || !event.name || !event.url) continue;
     const control = { role: event.role || "button", name: event.name };
     if (event.testId) {
       control.testId = event.testId;
       if (event.testAttr) control.testAttr = event.testAttr;
     }
     addControl(screenFor(event.url), control);
+    if (event.type === "drag" && event.toName) addControl(screenFor(event.url), { role: event.toRole || "button", name: event.toName });
   }
   return { screens, events };
 }
@@ -97,13 +98,33 @@ export function draftSteps(recordings, keep, pbi) {
         if (opened) add(e.type === "back" ? "Go back." : "Go forward.", e, on);
         continue;
       }
-      if (!["click", "fill", "select"].includes(e.type) || !e.name) continue;
+      if (e.type === "press") {
+        if (opened) add(e.name ? `Press ${e.key} on the ${e.name} ${e.role || "control"}.` : `Press ${e.key}.`, e, on);
+        continue;
+      }
+      if (e.type === "dialog") {
+        if (opened) add(`Accept the ${e.kind || "alert"} dialog.`, e, on);
+        continue;
+      }
+      if (!["click", "fill", "select", "hover", "dblclick", "drag"].includes(e.type) || !e.name) continue;
       const url = e.url || on?.url;
       if (!keep.has(url)) continue;
+      if (e.type === "hover") {
+        const around = recording.events.filter(item => ["click", "dblclick", "hover", "fill", "select", "press", "drag", "back", "forward"].includes(item.type));
+        const at = around.indexOf(e);
+        const prev = around[at - 1];
+        const next = around[at + 1];
+        if ([prev, next].some(item => item && ["click", "dblclick"].includes(item.type) && item.name === e.name)) continue;
+        add(`Hover the ${e.name} ${e.role}${id(e)}.`, e, on);
+      }
+      if (e.type === "dblclick") add(`Double-click the ${e.name} ${e.role}${id(e)}.`, e, on);
+      if (e.type === "drag") add(`Drag the ${e.name} ${e.role} to the ${e.toName} ${e.toRole || "control"}.`, e, on);
       if (e.type === "click") {
+        const recent = steps.filter(step => step.rec === rec).slice(-8).map(step => step.text.toLowerCase());
         for (const item of Array.isArray(e.trail) ? e.trail : []) {
           if (!item?.name || !["button", "link", "menuitem"].includes(item.role)) continue;
-          add(`Hover the ${item.name} ${item.role}.`, { ...e, type: "hover" }, on);
+          const already = recent.some(text => text.includes(item.name.toLowerCase()) && /\b(?:hover|click)\b/.test(text));
+          if (!already) add(`Hover the ${item.name} ${item.role}.`, { ...e, type: "hover" }, on);
         }
         add(`Click the ${e.name} ${e.role}${id(e)}.`, e, on);
       }
