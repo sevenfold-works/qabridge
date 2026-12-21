@@ -41,7 +41,7 @@
         <input id="start-url" type="text" inputmode="url" placeholder="https://" autocomplete="off" spellcheck="false">
         <label for="rec-note">Short note (optional)</label>
         <input id="rec-note" type="text" maxlength="120" autocomplete="off" placeholder="For example: public pages, read-only">
-        <p class="note">Saved on this computer: page addresses without parameters, headings, and button, link and field names on every site in that window. Never typed values, passwords or cookies.</p>
+        <p class="note">Saved on this computer: page addresses without parameters, headings, and button, link and field names. Hover, Enter, Escape, double-click, drag and dialogs are kept too. Never typed values, passwords or cookies.</p>
         <div class="actions start">
           <button id="rec-start" class="primary">Start recording</button>
         </div>
@@ -87,6 +87,13 @@
       <section class="flow-step" id="step-review" aria-labelledby="review-title" hidden>
         <h2 id="review-title"><span class="step">4</span>Review and approve</h2>
         <p>These steps come from your recording. Copilot's suggestions are marked. Untick a step to leave it out, move steps, or edit the text. You own the final list. Use + to add a step below, or copy to repeat a step. A wait step looks like "Wait for 5 seconds."</p>
+        <p class="note">You can also edit the same list in <code>review.docx</code>. Keep each STEP id. Upload the edited file to replace the list. Build and approve again after that.</p>
+        <div class="actions start">
+          <button type="button" id="review-export">Save review document</button>
+          <label class="text-button" for="review-upload">Upload edited document</label>
+          <input id="review-upload" type="file" accept=".docx,.html,.txt" hidden>
+        </div>
+        <p id="review-doc-path" class="note"></p>
         <div class="actions start">
           <button type="button" id="step-all">Select all</button>
           <button type="button" id="step-none">Deselect all</button>

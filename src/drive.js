@@ -122,6 +122,26 @@ async function perform(state, op, login) {
     await new Promise(resolve => setTimeout(resolve, op.ms));
     return;
   }
+  if (op.op === "dialog") {
+    page().once("dialog", dialog => (op.action === "dismiss" ? dialog.dismiss() : dialog.accept()));
+    return;
+  }
+  if (op.op === "press") {
+    if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay));
+    if (op.name || op.testId) await control(page(), op).press(op.key);
+    else await page().keyboard.press(op.key);
+    return;
+  }
+  if (op.op === "dblclick") {
+    if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay));
+    await (await shown(page(), op)).dblclick();
+    return;
+  }
+  if (op.op === "drag") {
+    if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay));
+    await (await shown(page(), op)).dragTo(page().getByRole(op.toRole, { name: op.toName, exact: true }));
+    return;
+  }
   if (op.op === "hover") {
     if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay));
     const found = await shown(page(), op);

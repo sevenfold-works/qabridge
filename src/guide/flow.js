@@ -12,6 +12,7 @@ import { saveRun } from "../run.js";
 import { ScreenError } from "../screens.js";
 import { createSession } from "./session.js";
 import { applyEdits, composeReply, draftSteps, draftText, mergeRecordings, planFrom, statedValues } from "./steps.js";
+import { applyReview, parseReview, textFromUpload, writeReviewFiles } from "../review-doc.js";
 
 export class FlowError extends Error {}
 
@@ -37,7 +38,7 @@ export function screenChoices(recording, text) {
   for (const e of recording.events) {
     const tab = `${e.rec ?? 0}:${e.tab}`;
     if (e.type === "screen") where.set(tab, e.url);
-    if (["click", "fill", "select"].includes(e.type)) acted.add(e.url || where.get(tab));
+    if (["click", "fill", "select", "hover", "press", "dblclick", "drag", "dialog"].includes(e.type)) acted.add(e.url || where.get(tab));
   }
   const choices = recording.screens.map(screen => {
     const url = new URL(screen.url);
@@ -161,6 +162,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
       approved: Boolean(ours && approval && caseText && specText && approval.hash === bundleHash(caseText, specText, read(path.join(folder, STEPS)))),
       result: ours ? read(path.join(folder, FILES.result)) : null,
       clickDelayMs: ours ? delayOf(read(path.join(folder, STEPS))) : 500,
+      reviewPath: ours && fs.existsSync(path.join(folder, "review.docx")) ? path.relative(cwd, path.join(folder, "review.docx")) : null,
     };
   }
 
@@ -213,7 +215,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
 
   // Earlier outputs are moved aside, never deleted.
   function archive(folder, withPbi = false) {
-    const names = [...(withPbi ? [FILES.pbi] : []), FILES.screens, FILES.clicks, FILES.handoff, FILES.reply, FILES.caseFile, csvFileName(folder), FILES.result, specFileName(folder), RECORDING, APPROVED, STEPS]
+    const names = [...(withPbi ? [FILES.pbi] : []), FILES.screens, FILES.clicks, FILES.handoff, FILES.reply, FILES.caseFile, csvFileName(folder), FILES.result, specFileName(folder), RECORDING, APPROVED, STEPS, "review.html", "review.docx"]
       .filter(name => fs.existsSync(path.join(folder, name)));
     if (!names.length) return null;
     const target = path.join(folder, `previous-${stamp()}`);
@@ -362,6 +364,31 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
       const drafts = JSON.parse(read(path.join(folder, RECORDING))).draft ?? [];
       const steps = clean(planFrom(drafts, reply));
       fs.writeFileSync(path.join(folder, STEPS), `${JSON.stringify({ steps }, null, 2)}\n`);
+      writeReviewFiles(folder, input.id, steps);
+      return state(input.id);
+    }
+    if (action === "exportDoc") {
+      const plan = currentPlan(folder);
+      if (!plan) throw new FlowError("Read the Copilot reply first.");
+      writeReviewFiles(folder, input.id, plan);
+      return state(input.id);
+    }
+    if (action === "importDoc") {
+      const plan = currentPlan(folder);
+      if (!plan) throw new FlowError("Read the Copilot reply first.");
+      let parsed;
+      try {
+        const raw = input.base64 ? Buffer.from(String(input.raw || ""), "base64") : input.raw;
+        parsed = parseReview(textFromUpload(input.name, raw));
+      }
+      catch (error) { throw new FlowError(error.message); }
+      const steps = clean(applyReview(plan, parsed));
+      if (!steps.some(step => step.keep && step.text)) throw new FlowError("Keep at least one step.");
+      fs.writeFileSync(path.join(folder, STEPS), `${JSON.stringify({ steps }, null, 2)}\n`);
+      for (const name of [FILES.result, APPROVED, FILES.caseFile, csvFileName(folder), specFileName(folder)]) {
+        fs.rmSync(path.join(folder, name), { force: true });
+      }
+      writeReviewFiles(folder, input.id, steps);
       return state(input.id);
     }
     if (action === "build") {
@@ -386,6 +413,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
           const after = built.plays.filter(op => !op.n).map(({ n, ...op }) => op);
           fs.writeFileSync(path.join(folder, STEPS), `${JSON.stringify({ steps: withDo, clickDelayMs: delayOf(JSON.stringify({ clickDelayMs: input.clickDelayMs })), ...(after.length ? { after } : {}) }, null, 2)}\n`);
         }
+        writeReviewFiles(folder, input.id, steps);
         return { ...state(input.id), summary: built.summary, problem: built.problem ?? null };
       } catch (error) {
         if (error instanceof ReplyError || error instanceof ScreenError) throw new FlowError(error.message);

@@ -24,6 +24,29 @@ test("a hidden menu item is hovered open, then clicked", () => {
   ]);
 });
 
+test("press, double-click, drag and dialog steps become runnable actions", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [{ url: "https://example.test/apps", controls: [
+      { role: "button", name: "Open" },
+      { role: "button", name: "Card" },
+      { role: "button", name: "Done" },
+      { role: "button", name: "Notify" },
+    ] }] },
+    steps: [
+      "Press Enter.",
+      "Double-click the Open button.",
+      "Drag the Card button to the Done button.",
+      "Click the Notify button.",
+      "Accept the alert dialog.",
+    ],
+  });
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.plays.filter(op => op.op !== "open").map(op => op.op), [
+    "press", "dblclick", "drag", "dialog", "click",
+  ]);
+  assert.equal(result.plays.find(op => op.op === "drag")?.toName, "Done");
+});
+
 test("a heading check is kept with the step that reached it", () => {
   const result = actionsFromWalk({
     screens: { screens: [{ url: "https://example.test/order", controls: [

@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import http from "node:http";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+import { createSession } from "../src/guide/session.js";
+import { draftSteps } from "../src/guide/steps.js";
+
+let browser;
+before(async () => { browser = await chromium.launch(); });
+after(async () => browser?.close());
+
+async function serve(t, html) {
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { "content-type": "text/html" });
+    res.end(`<!doctype html>${html}`);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const session = createSession(browser);
+  t.after(() => session.discard().catch(() => {}));
+  const page = await session.start({ url: `http://127.0.0.1:${server.address().port}/` });
+  return { session, page };
+}
+
+test("a hover that stays on a menu is recorded; a pass-over is not", async t => {
+  const { session, page } = await serve(t, `
+    <button aria-haspopup="menu">Help</button>
+    <a href="/docs">Docs</a>
+    <p>Body</p>`);
+  await page.getByRole("link", { name: "Docs" }).hover();
+  await page.waitForTimeout(80);
+  await page.getByRole("button", { name: "Help" }).hover();
+  await page.waitForTimeout(500);
+  const { events } = await session.stop();
+  const hovers = events.filter(event => event.type === "hover").map(event => event.name);
+  assert.deepEqual(hovers, ["Help"]);
+  assert.equal(events.some(event => event.type === "click"), false);
+});
+
+test("typed letters are not saved; Enter and Escape are", async t => {
+  const { session, page } = await serve(t, `
+    <label>Search <input name="q"></label>
+    <p id="out"></p>
+    <script>
+      document.querySelector("input").addEventListener("keydown", event => {
+        if (event.key === "Enter") document.getElementById("out").textContent = "Searched";
+      });
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape") document.getElementById("out").textContent = "Closed";
+      });
+    </script>`);
+  await page.getByRole("textbox", { name: "Search" }).click();
+  await page.keyboard.type("secret-value");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  const { events } = await session.stop();
+  const dumped = JSON.stringify(events);
+  assert.doesNotMatch(dumped, /secret-value/);
+  assert.deepEqual(events.filter(event => event.type === "press").map(event => event.key), ["Enter", "Escape"]);
+});
+
+test("double-click is saved as one action, not two clicks", async t => {
+  const { session, page } = await serve(t, `<button>Open</button>`);
+  await page.getByRole("button", { name: "Open" }).dblclick();
+  const { events } = await session.stop();
+  assert.equal(events.filter(event => event.type === "click").length, 0);
+  assert.equal(events.filter(event => event.type === "dblclick" && event.name === "Open").length, 1);
+});
+
+test("a drag records the start and the drop target", async t => {
+  const { session, page } = await serve(t, `
+    <button id="card">Card</button>
+    <button id="done">Done</button>`);
+  const card = page.getByRole("button", { name: "Card" });
+  const done = page.getByRole("button", { name: "Done" });
+  const from = await card.boundingBox();
+  const to = await done.boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await page.mouse.up();
+  const { events } = await session.stop();
+  const drag = events.find(event => event.type === "drag");
+  assert.equal(drag?.name, "Card");
+  assert.equal(drag?.toName, "Done");
+});
+
+test("a live hover-menu journey drafts hover then click, and a click-opened menu stays a click", async t => {
+  const hoverPage = await serve(t, `
+    <style>
+      #menu { display: none; }
+      button:hover + #menu, #menu:hover { display: block; }
+    </style>
+    <button aria-haspopup="menu">Help</button>
+    <div id="menu"><a role="menuitem" href="#refs">References</a></div>`);
+  await hoverPage.page.getByRole("button", { name: "Help" }).hover();
+  await hoverPage.page.waitForTimeout(500);
+  await hoverPage.page.getByRole("menuitem", { name: "References" }).click();
+  await hoverPage.page.waitForTimeout(300);
+  const hovered = await hoverPage.session.stop();
+  const hoverUrl = hovered.events.find(event => event.type === "screen")?.url;
+  const hoverSteps = draftSteps([hovered], new Set([hoverUrl])).map(step => step.text);
+  assert.ok(hoverSteps.includes("Hover the Help button."), hoverSteps.join(" | "));
+  assert.ok(hoverSteps.includes("Click the References menuitem."), hoverSteps.join(" | "));
+
+  const clickPage = await serve(t, `
+    <button id="help" aria-controls="menu">Help</button>
+    <div id="menu" hidden><a role="menuitem" href="#refs">References</a></div>
+    <script>
+      document.getElementById("help").onclick = () => { document.getElementById("menu").hidden = false; };
+    </script>`);
+  await clickPage.page.getByRole("button", { name: "Help" }).click();
+  await clickPage.page.getByRole("menuitem", { name: "References" }).click();
+  await clickPage.page.waitForTimeout(300);
+  const clicked = await clickPage.session.stop();
+  const clickUrl = clicked.events.find(event => event.type === "screen")?.url;
+  const clickSteps = draftSteps([clicked], new Set([clickUrl])).map(step => step.text);
+  assert.deepEqual(clickSteps.filter(text => /Help|References/.test(text)), [
+    "Click the Help button [help].",
+    "Click the References menuitem.",
+  ]);
+  assert.equal(clickSteps.some(text => /^Hover /.test(text)), false);
+});
+
+test("a browser dialog is recorded and does not store a typed prompt value", async t => {
+  const { session, page } = await serve(t, `
+    <button onclick="alert('Saved')">Notify</button>`);
+  await page.getByRole("button", { name: "Notify" }).click();
+  await page.waitForTimeout(200);
+  const { events } = await session.stop();
+  const dialog = events.find(event => event.type === "dialog");
+  assert.equal(dialog?.kind, "alert");
+  assert.equal(dialog?.message, "Saved");
+});

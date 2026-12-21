@@ -133,11 +133,78 @@ function listen() {
     trail.reverse();
     return trail;
   }
+  const hoverables = `${controls},[aria-haspopup]`;
+  const named = el => {
+    const label = name(el);
+    if (!label) {
+      send({ type: "gap", reason: "A control had no name, so that action was not saved." });
+      return null;
+    }
+    return { role: role(el), name: label, ...testId(el) };
+  };
+  let skipClick = false;
+  let clickTimer = 0;
+  let hoverTimer = 0;
+  let hoverNode = null;
+  let lastHover = "";
+  const clearHover = () => {
+    clearTimeout(hoverTimer);
+    hoverTimer = 0;
+    hoverNode = null;
+  };
+  addEventListener("pointerover", event => {
+    const el = event.target.closest?.(hoverables);
+    if (!el || el === hoverNode) return;
+    clearHover();
+    hoverNode = el;
+    hoverTimer = setTimeout(() => {
+      if (hoverNode !== el) return;
+      const label = name(el);
+      if (!label) return;
+      const item = { role: role(el), name: label, ...testId(el) };
+      const key = `${item.role}\n${item.name}`;
+      if (key === lastHover) return;
+      lastHover = key;
+      send({ type: "hover", ...item });
+    }, 400);
+  }, true);
+  addEventListener("pointerout", event => {
+    if (!hoverNode) return;
+    const next = event.relatedTarget;
+    if (next && hoverNode.contains(next)) return;
+    if (event.target === hoverNode || hoverNode.contains(event.target)) clearHover();
+  }, true);
   addEventListener("click", event => {
+    if (skipClick) {
+      skipClick = false;
+      return;
+    }
+    if (event.detail > 1) return;
     const el = event.target.closest?.(controls);
     if (!el) return;
+    const item = named(el);
+    if (!item) return;
+    lastHover = "";
     const trail = menuTrail(el);
-    send({ type: "click", role: role(el), name: name(el), ...testId(el), ...(trail.length ? { trail } : {}) });
+    window.__qbFlush?.();
+    clearTimeout(clickTimer);
+    const pending = { type: "click", ...item, ...(trail.length ? { trail } : {}) };
+    window.__qbPendingClick = pending;
+    clickTimer = setTimeout(() => {
+      if (window.__qbPendingClick !== pending) return;
+      window.__qbPendingClick = null;
+      send(pending);
+    }, 250);
+  }, true);
+  addEventListener("dblclick", event => {
+    const el = event.target.closest?.(controls);
+    if (!el) return;
+    const item = named(el);
+    if (!item) return;
+    lastHover = "";
+    clearTimeout(clickTimer);
+    window.__qbPendingClick = null;
+    send({ type: "dblclick", ...item });
   }, true);
   addEventListener("change", event => {
     const el = event.target;
@@ -145,8 +212,61 @@ function listen() {
     const secret = el.type === "password" || /password|one-time-code/i.test(el.autocomplete || "");
     send({ type: el.matches("select") ? "select" : "fill", role: role(el), name: name(el), secret, ...testId(el) });
   }, true);
+  const pressKeys = new Set(["Enter", "Escape", "Tab", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"]);
+  addEventListener("keydown", event => {
+    if (event.repeat || event.isComposing) return;
+    const key = event.key === "Spacebar" ? " " : event.key;
+    if (!pressKeys.has(key) && !(event.ctrlKey || event.metaKey || event.altKey)) return;
+    if (key.length === 1 && key !== " " && !(event.ctrlKey || event.metaKey || event.altKey)) return;
+    const target = event.target;
+    const typing = target?.matches?.(fields) && !target.matches?.("select");
+    if (typing && key !== "Enter" && key !== "Escape" && key !== "Tab") return;
+    const focused = target?.closest?.(controls);
+    if ((key === "Enter" || key === " ") && focused) return;
+    const item = focused ? named(focused) : null;
+    send({
+      type: "press",
+      key: key === " " ? "Space" : key,
+      ...(item ? { role: item.role, name: item.name, ...(item.testId ? { testId: item.testId, testAttr: item.testAttr } : {}) } : {}),
+    });
+  }, true);
+  let dragFrom = null;
+  let dragStart = null;
+  addEventListener("dragstart", event => {
+    const el = event.target.closest?.(controls) || event.target;
+    const label = name(el);
+    dragFrom = label ? { role: role(el), name: label, ...testId(el) } : null;
+  }, true);
+  addEventListener("drop", event => {
+    const el = event.target.closest?.(controls) || event.target;
+    const to = named(el);
+    if (dragFrom && to) {
+      skipClick = true;
+      send({ type: "drag", role: dragFrom.role, name: dragFrom.name, toRole: to.role, toName: to.name, ...(dragFrom.testId ? { testId: dragFrom.testId, testAttr: dragFrom.testAttr } : {}) });
+    }
+    dragFrom = null;
+  }, true);
+  addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
+    const el = event.target.closest?.(controls);
+    const label = el ? name(el) : "";
+    dragStart = el && label ? { el, x: event.clientX, y: event.clientY, item: { role: role(el), name: label, ...testId(el) } } : null;
+  }, true);
+  addEventListener("pointerup", event => {
+    if (!dragStart) return;
+    const moved = Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y);
+    const el = event.target.closest?.(controls);
+    const from = dragStart;
+    dragStart = null;
+    if (moved < 24 || !el || el === from.el || !from.item) return;
+    const to = named(el);
+    if (!to) return;
+    skipClick = true;
+    send({ type: "drag", role: from.item.role, name: from.item.name, toRole: to.role, toName: to.name, ...(from.item.testId ? { testId: from.item.testId, testAttr: from.item.testAttr } : {}) });
+  }, true);
   // A fast visit can end before a full control snapshot. Report each screen at once.
   const view = () => {
+    window.__qbFlush?.();
     send({ type: "view", heading: mainHeading() });
   };
   const arrived = () => {
@@ -183,6 +303,14 @@ function listen() {
   };
   if (document.body) badge();
   else addEventListener("DOMContentLoaded", badge);
+  window.__qbFlush = () => {
+    const pending = window.__qbPendingClick;
+    if (!pending) return;
+    window.__qbPendingClick = null;
+    clearTimeout(clickTimer);
+    send(pending);
+  };
+  addEventListener("pagehide", () => window.__qbFlush?.());
 }
 
 export function createSession(browser) {
@@ -256,9 +384,24 @@ export function createSession(browser) {
 
   function watch(page) {
     if (!tabs.has(page)) tabs.set(page, ++tabCount);
-    if (tabs.get(page) > 1) push(page, "tab");
+    if (tabs.get(page) > 1) {
+      for (const other of context.pages()) {
+        if (other !== page) other.evaluate(() => window.__qbFlush?.()).catch(() => {});
+      }
+      push(page, "tab");
+    }
     page.on("framenavigated", frame => {
       if (frame === page.mainFrame()) schedule(page);
+    });
+    page.on("dialog", dialog => {
+      if (!context || paused) {
+        dialog.dismiss().catch(() => {});
+        return;
+      }
+      const kind = String(dialog.type() || "alert").slice(0, 20);
+      const message = String(dialog.message() || "").replace(/\s+/g, " ").trim().slice(0, 80);
+      push(page, "dialog", { kind, message, url: cleanUrl(page.url()) ?? "" });
+      dialog.accept().catch(() => {});
     });
     page.on("close", () => {
       clearTimeout(timers.get(page));
@@ -287,13 +430,27 @@ export function createSession(browser) {
       if (!context || paused || frame !== page.mainFrame() || !data || typeof data !== "object") return;
       const pick = (value, max = 80) => typeof value === "string" ? value.slice(0, max) : undefined;
       if (data.type === "view") return seen(page, cleanUrl(page.url()), pick(data.heading) ?? "");
-      const type = ["click", "fill", "select", "back", "forward"].includes(data.type) ? data.type : null;
+      if (data.type === "gap") {
+        push(page, "gap", { reason: pick(data.reason, 120) || "Incomplete capture", url: cleanUrl(page.url()) ?? "" });
+        return;
+      }
+      const type = ["click", "fill", "select", "back", "forward", "hover", "press", "dblclick", "drag"].includes(data.type) ? data.type : null;
       if (!type) return;
       const event = {};
-      if (type !== "back" && type !== "forward") {
+      if (type === "press") {
+        event.key = pick(data.key, 20) ?? "";
+        if (!event.key) return;
+        if (pick(data.name)) Object.assign(event, { role: pick(data.role, 20) ?? "", name: pick(data.name) });
+        if (pick(data.testId)) Object.assign(event, { testId: pick(data.testId), testAttr: pick(data.testAttr, 20) });
+      } else if (type !== "back" && type !== "forward") {
         Object.assign(event, { role: pick(data.role, 20) ?? "", name: pick(data.name) ?? "" });
         if (pick(data.testId)) Object.assign(event, { testId: pick(data.testId), testAttr: pick(data.testAttr, 20) });
         if (data.secret === true) event.secret = true;
+        if (type === "drag") {
+          event.toRole = pick(data.toRole, 20) ?? "";
+          event.toName = pick(data.toName) ?? "";
+          if (!event.toName) return;
+        }
         if (type === "click" && Array.isArray(data.trail)) {
           const trail = [];
           for (const item of data.trail) {
@@ -316,9 +473,10 @@ export function createSession(browser) {
           control.testId = event.testId;
           if (event.testAttr) control.testAttr = event.testAttr;
         }
-        remember(event.url, [control, ...(event.trail || [])]);
+        const extra = type === "drag" && event.toName ? [{ role: event.toRole || "button", name: event.toName }] : [];
+        remember(event.url, [control, ...extra, ...(event.trail || [])]);
       }
-      if (type !== "fill" && type !== "select") schedule(page, 900);
+      if (type !== "fill" && type !== "select" && type !== "hover") schedule(page, 900);
     });
     await context.addInitScript({ content: `(() => { const mainHeading = ${mainHeading}; (${listen})(); })();` });
     context.on("page", watch);
@@ -349,7 +507,10 @@ export function createSession(browser) {
     if (!context) return null;
     const closing = context;
     finished = (async () => {
-      if (!paused) await Promise.all(closing.pages().map(page => snapshot(page).catch(() => {})));
+      if (!paused) {
+        await Promise.all(closing.pages().map(page => page.evaluate(() => window.__qbFlush?.()).catch(() => {})));
+        await Promise.all(closing.pages().map(page => snapshot(page).catch(() => {})));
+      }
       elapsed = now();
       context = null;
       await closing.close().catch(() => {});
