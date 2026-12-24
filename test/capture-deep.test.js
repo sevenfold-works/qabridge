@@ -160,6 +160,46 @@ test("a wizard reuses one dropdown id and the run uses the question on screen", 
   assert.deepEqual(values, ["Yes", "No"]);
 });
 
+test("a survey wizard click uses the Yes option on screen", async t => {
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { "content-type": "text/html" });
+    res.end(`<!doctype html><title>Survey</title>
+      <h1>EMPLOYMENT</h1>
+      <section>
+        <ul role="listbox"><li role="option" id="choice10001">Yes</li><li role="option" id="choice10002">No</li></ul>
+      </section>
+      <section hidden>
+        <ul role="listbox"><li role="option" id="choice10003">Yes</li><li role="option" id="choice10004">No</li></ul>
+      </section>
+      <button id="cont">Continue --</button>
+      <p id="picked"></p>
+      <script>
+        document.getElementById("cont").onclick = () => {
+          document.querySelector("section").hidden = true;
+          document.querySelectorAll("section")[1].hidden = false;
+        };
+        document.addEventListener("click", event => {
+          const option = event.target.closest("[role=option]");
+          if (option && !option.closest("section").hidden) document.getElementById("picked").textContent = option.id;
+        });
+      </script>`);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "qabridge-survey-")), "steps.json");
+  fs.writeFileSync(file, JSON.stringify({ clickDelayMs: 0, steps: [
+    { n: 1, text: "Open", do: [{ op: "open", url }] },
+    { n: 2, text: "Click the Yes option.", do: [{ op: "click", role: "option", name: "Yes", exact: true }] },
+    { n: 3, text: "Continue", do: [{ op: "click", role: "button", name: "Continue --", testId: "cont", testAttr: "id" }] },
+    { n: 4, text: "Click the No option.", do: [{ op: "click", role: "option", name: "No", exact: true }] },
+  ]}));
+  await drive(page, file);
+  assert.equal(await page.locator("#picked").innerText(), "choice10004");
+});
+
 test("a browser dialog is recorded and does not store a typed prompt value", async t => {
   const { session, page } = await serve(t, `
     <button onclick="alert('Saved')">Notify</button>`);

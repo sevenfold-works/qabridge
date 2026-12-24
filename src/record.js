@@ -7,7 +7,7 @@ import { FILES } from "./paths.js";
 import { rememberPage, screenList } from "./screens.js";
 
 const TOKEN_KEYS = ["AZURE_DEVOPS_READ_PAT", "AZURE_DEVOPS_WRITE_PAT"];
-const ROLES = ["link", "button", "textbox", "searchbox", "checkbox", "radio", "combobox", "switch", "tab", "menuitem", "heading"];
+const ROLES = ["link", "button", "textbox", "searchbox", "checkbox", "radio", "combobox", "switch", "tab", "menuitem", "option", "heading"];
 
 export function settleDomId(id) {
   const text = String(id || "").trim();

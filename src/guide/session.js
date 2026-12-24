@@ -32,7 +32,7 @@ function listen() {
   if (window !== top || window.__qbRecorder) return;
   window.__qbRecorder = true;
   const clean = value => String(value || "").replace(/\s+/g, " ").trim().slice(0, 80);
-  const controls = 'a,button,summary,input[type=submit],input[type=button],input[type=reset],input[type=checkbox],input[type=radio],[role=button],[role=link],[role=menuitem],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=option]';
+  const controls = 'a,button,summary,input[type=submit],input[type=button],input[type=reset],input[type=checkbox],input[type=radio],[role=button],[role=link],[role=menuitem],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=option],[role=combobox]';
   const fields = 'input:not([type=submit]):not([type=button]):not([type=reset]):not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea,select,[contenteditable=""],[contenteditable=true]';
   const send = data => window.__qbEvent?.(data).catch(() => {});
   function labelText(el) {
@@ -74,7 +74,7 @@ function listen() {
   function testId(el) {
     for (const attr of ["data-testid", "data-test", "id", "name"]) {
       const value = el.getAttribute(attr);
-      if (value && value.length <= 80 && !/^[0-9a-f-]{20,}$/i.test(value) && !/\d{5,}/.test(value)) return { testId: value, testAttr: attr };
+      if (value && value.length <= 80 && !/^[0-9a-f-]{20,}$/i.test(value) && !value.includes("__clone")) return { testId: value, testAttr: attr };
     }
     return {};
   }

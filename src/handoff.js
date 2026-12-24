@@ -104,6 +104,7 @@ export function writeHandoff(folder, secrets = [], journey = "", { draft = "" } 
       "Write one action per string, in order. The test opens the first address automatically.",
       "Use the exact control name and copy its [id] when listed. Without an id, use a unique name and role.",
       "A wizard can reuse one dropdown id for every question, because only one question is on screen. Keep that id. Name the question in the step. Do not invent a new id.",
+      "Survey choices such as Yes, No, and Select can repeat on later questions. Write the role, as in Click the Yes option. Do not stop to invent a new id.",
       "These examples show the format only. Do not use their names, ids or values unless supplied above:",
       '- "Click the Add Scenario button [add-scenario]."',
       '- "Hover over the Programs link."',
