@@ -297,15 +297,15 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
 
   function namedControls(text, { click = false, hover = false, dblclick = false, drag = false } = {}) {
     const action = click || hover || dblclick || drag;
-    const role = action && text.match(/\b(link|button|switch|tab|menuitem)\.?$/i)?.[1]?.toLowerCase();
-    const roles = action ? ["button", "link", "switch", "tab", "menuitem", "checkbox", "radio", "option"] : ["textbox", "searchbox"];
+    const role = action && text.match(/\b(link|button|switch|tab|menuitem|checkbox|radio|option|combobox)\.?$/i)?.[1]?.toLowerCase();
+    const roles = action ? ["button", "link", "switch", "tab", "menuitem", "checkbox", "radio", "option", "combobox"] : ["textbox", "searchbox"];
     const target = text
       .replace(/^.*?\b(?:double-click|click|hover|drag)\s+(?:on\s+|over\s+)?/, "")
       .replace(/\.$/, "")
       .replace(/\s+in\s+the\s+.+/, "")
       .replace(/\s+to\s+the\s+.+$/, "")
       .replace(/\s+menu$/, "");
-    const label = target.replace(/^the\s+/, "").replace(/\s+(?:link|button|switch|tab|menuitem|field|textbox|searchbox|menu|checkbox|radio|option|control)$/, "");
+    const label = target.replace(/^the\s+/, "").replace(/\s+(?:link|button|switch|tab|menuitem|field|textbox|searchbox|menu|checkbox|radio|option|combobox|control)$/, "");
     return controls.filter((item) => roles.includes(item.role) &&
       (item.name.toLowerCase() === target || ((!role || item.role === role) && item.name.toLowerCase() === label)));
   }
@@ -490,6 +490,13 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
       if (exact.length && new Set(exact.map(actionTarget)).size === 1) candidates = exact;
     }
     if (new Set(candidates.map(actionTarget)).size !== 1) {
+      // A survey repeats Yes, No, and Select. The step already names the role.
+      const roleWord = bare.match(/\b(option|radio|checkbox|combobox|button|link|menuitem)\.?$/i)?.[1]?.toLowerCase();
+      const sameName = candidates.every(item => item.name.toLowerCase() === candidates[0].name.toLowerCase());
+      const roleMatches = roleWord ? candidates.filter(item => item.role === roleWord) : [];
+      if (roleWord && sameName && roleMatches.length) candidates = [{ role: roleWord, name: roleMatches[0].name }];
+    }
+    if (new Set(candidates.map(actionTarget)).size !== 1) {
       issue(number, "More than one control matches. Include its exact name and [id].");
       continue;
     }
@@ -497,8 +504,8 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
     const target = actionTarget(match);
     if (dialogLine && (click || dblclick || drag)) annotated.push({ line: dialogLine, kind: "guard" });
     if (hover) {
-      if (!["button", "link", "switch", "tab", "menuitem"].includes(match.role)) {
-        issue(number, "Hover a link, button, or menu item from handoff.md.");
+      if (!["button", "link", "switch", "tab", "menuitem", "option", "combobox"].includes(match.role)) {
+        issue(number, "Hover a link, button, menu item, option, or combobox from handoff.md.");
         continue;
       }
       // Top-level nav items often share a name with the dropdown entry.

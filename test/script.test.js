@@ -42,6 +42,32 @@ test("a wizard can reuse one dropdown id when each step names its question", () 
   ]);
 });
 
+test("a survey Yes option builds even when another question also has Yes", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [{ url: "https://example.test/survey", controls: [
+      { role: "combobox", name: "Select --", testId: "emp", testAttr: "id" },
+      { role: "option", name: "Yes" },
+      { role: "option", name: "Yes", testId: "choice10003", testAttr: "id" },
+      { role: "option", name: "No", testId: "choice10004", testAttr: "id" },
+      { role: "option", name: "20-29 hours" },
+      { role: "button", name: "Continue --", testId: "cont", testAttr: "id" },
+    ] }] },
+    steps: [
+      "Hover the Select -- combobox.",
+      "Click the 20-29 hours option.",
+      "Click the Yes option.",
+      "Click the Continue -- button.",
+    ],
+  });
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.plays.filter(op => op.n && op.op !== "open").map(op => [op.op, op.role || op.testId, op.name || op.testId]), [
+    ["hover", "combobox", "Select --"],
+    ["click", "option", "20-29 hours"],
+    ["click", "option", "Yes"],
+    ["click", "cont", "cont"],
+  ]);
+});
+
 test("ambiguous names and reused ids are gaps, not a guess at the first control", () => {
   const result = actionsFromWalk({
     screens: { screens: [{ url: "https://example.test/", controls: [
