@@ -22,6 +22,26 @@ test("a two-click cart instruction does not check its destination after the firs
   assert.deepEqual(result.sections.flatMap((section) => section.ns), [1, 2, 3]);
 });
 
+test("a wizard can reuse one dropdown id when each step names its question", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [{ url: "https://example.test/survey", controls: [
+      { role: "combobox", name: "How satisfied are you with the tools?", testId: "answer", testAttr: "id" },
+      { role: "combobox", name: "Would you recommend this to a colleague?", testId: "answer", testAttr: "id" },
+      { role: "button", name: "Next", testId: "next", testAttr: "id" },
+    ] }] },
+    steps: [
+      "Choose Yes in How satisfied are you with the tools? [answer].",
+      "Click the Next button [next].",
+      "Choose No in Would you recommend this to a colleague? [answer].",
+    ],
+  });
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.plays.filter(op => op.op === "choose").map(op => [op.value, op.name || op.testId]), [
+    ["Yes", "How satisfied are you with the tools?"],
+    ["No", "Would you recommend this to a colleague?"],
+  ]);
+});
+
 test("ambiguous names and reused ids are gaps, not a guess at the first control", () => {
   const result = actionsFromWalk({
     screens: { screens: [{ url: "https://example.test/", controls: [

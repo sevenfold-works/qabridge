@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { drive } from "../src/drive.js";
 import { createSession } from "../src/guide/session.js";
 import { draftSteps } from "../src/guide/steps.js";
 
@@ -120,6 +124,40 @@ test("a live hover-menu journey drafts hover then click, and a click-opened menu
     "Click the References menuitem.",
   ]);
   assert.equal(clickSteps.some(text => /^Hover /.test(text)), false);
+});
+
+test("a wizard reuses one dropdown id and the run uses the question on screen", async t => {
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { "content-type": "text/html" });
+    res.end(`<!doctype html><title>Survey</title>
+      <h1>Staff survey</h1>
+      <section><p id="q1">How satisfied are you with the tools?</p>
+        <select id="answer" aria-labelledby="q1"><option value="">Choose</option><option>Yes</option><option>No</option></select></section>
+      <section hidden><p id="q2">Would you recommend this to a colleague?</p>
+        <select id="answer" aria-labelledby="q2"><option value="">Choose</option><option>Yes</option><option>No</option></select></section>
+      <button id="next">Next</button>
+      <script>
+        document.getElementById("next").onclick = () => {
+          document.querySelector("section").hidden = true;
+          document.querySelectorAll("section")[1].hidden = false;
+        };
+      </script>`);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "qabridge-wizard-")), "steps.json");
+  fs.writeFileSync(file, JSON.stringify({ clickDelayMs: 0, steps: [
+    { n: 1, text: "Open", do: [{ op: "open", url }] },
+    { n: 2, text: "Choose Yes", do: [{ op: "choose", role: "combobox", name: "How satisfied are you with the tools?", testId: "answer", testAttr: "id", value: "Yes" }] },
+    { n: 3, text: "Next", do: [{ op: "click", role: "button", name: "Next", testId: "next", testAttr: "id" }] },
+    { n: 4, text: "Choose No", do: [{ op: "choose", role: "combobox", name: "Would you recommend this to a colleague?", testId: "answer", testAttr: "id", value: "No" }] },
+  ]}));
+  await drive(page, file);
+  const values = await page.locator("select").evaluateAll(els => els.map(el => el.value));
+  assert.deepEqual(values, ["Yes", "No"]);
 });
 
 test("a browser dialog is recorded and does not store a typed prompt value", async t => {

@@ -61,6 +61,24 @@ test("recorded hover, press, double-click, drag and dialog become steps", () => 
   ]);
 });
 
+test("a wizard dropdown keeps the question name even when every question shares the id", () => {
+  const steps = draftSteps([{
+    screens: [{ url: `${app}/survey.htm`, controls: [] }],
+    events: [
+      { type: "screen", tab: 1, url: `${app}/survey.htm`, heading: "Staff survey" },
+      { type: "select", tab: 1, role: "combobox", name: "How satisfied are you with the tools?", testId: "answer", testAttr: "id", url: `${app}/survey.htm` },
+      { type: "click", tab: 1, role: "button", name: "Next", testId: "next", url: `${app}/survey.htm` },
+      { type: "select", tab: 1, role: "combobox", name: "Would you recommend this to a colleague?", testId: "answer", testAttr: "id", url: `${app}/survey.htm` },
+    ],
+  }], new Set([`${app}/survey.htm`]));
+  assert.deepEqual(steps.map(step => step.text), [
+    `Open ${app}/survey.htm.`,
+    "Choose <value> in How satisfied are you with the tools? [answer].",
+    "Click the Next button [next].",
+    "Choose <value> in Would you recommend this to a colleague? [answer].",
+  ]);
+});
+
 test("a hover of the same control that is then clicked is not a separate step", () => {
   const steps = draftSteps([{
     screens: [{ url: `${app}/apps.htm`, controls: [] }],

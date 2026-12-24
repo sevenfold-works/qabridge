@@ -32,8 +32,16 @@ function control(page, op) {
   return page.getByRole(op.role, { name: op.name, exact: op.exact !== false });
 }
 
+// A wizard can leave earlier questions in the page and hide them. Use the one on screen.
+async function visibleControl(page, op) {
+  const found = control(page, op);
+  if (await found.count() <= 1) return found;
+  const visible = found.filter({ visible: true });
+  return await visible.count() ? visible : found;
+}
+
 async function shown(page, op) {
-  const primary = control(page, op);
+  const primary = await visibleControl(page, op);
   if (!op.name || await primary.count()) return primary;
   return page.getByText(op.name, { exact: true });
 }
@@ -128,7 +136,7 @@ async function perform(state, op, login) {
   }
   if (op.op === "press") {
     if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay));
-    if (op.name || op.testId) await control(page(), op).press(op.key);
+    if (op.name || op.testId) await (await visibleControl(page(), op)).press(op.key);
     else await page().keyboard.press(op.key);
     return;
   }
@@ -175,14 +183,14 @@ async function perform(state, op, login) {
   }
   if (op.op === "fill") {
     if (op.origin) await page().waitForURL(url => url.origin === op.origin);
-    let field = control(page(), op);
+    let field = await visibleControl(page(), op);
     if (op.env?.includes("PASSWORD")) field = field.and(page().locator('input[type="password"]'));
     const value = op.env ? secret(op.env) : op.value;
     await field.fill(value ?? "");
     return;
   }
   if (op.op === "choose") {
-    await control(page(), op).selectOption({ label: op.value });
+    await (await visibleControl(page(), op)).selectOption({ label: op.value });
     return;
   }
   if (op.op === "see") {
