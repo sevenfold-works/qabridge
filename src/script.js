@@ -28,6 +28,11 @@ function actionTarget(control) {
   return `page.getByRole(${jsString(control.role)}, { name: ${jsString(control.name)}, exact: true })`;
 }
 
+function sharedId(control, list) {
+  if (!control?.testId) return false;
+  return list.filter(item => item.testId === control.testId && (item.testAttr || "") === (control.testAttr || "")).length > 1;
+}
+
 function typedValue(step) {
   const match = String(step).match(/\b(?:enter|type|fill)\s+(.+?)\s+in\b/i);
   if (!match) return null;
@@ -37,7 +42,8 @@ function typedValue(step) {
 }
 
 function chosenValue(step) {
-  const match = String(step).match(/\b(?:choose|select)\s+(.+?)\s+\[/i);
+  const text = String(step).replace(/\[[^\]]+\]/g, " ").replace(/\s+/g, " ").trim();
+  const match = text.match(/^(?:on .+?,\s*)?(?:choose|select)\s+(.+?)(?:\s+in\s+.+)?\.?$/i);
   if (!match) return null;
   const value = match[1].trim().replace(/^the\s+/i, "");
   if (/^(a|an)\s+/i.test(value) || /^valid\b/i.test(value)) return null;
@@ -549,7 +555,12 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
       }
     } else if (chosen && match.role === "combobox") {
       lastHover = null;
-      annotated.push({ line: `await ${target}.selectOption({ label: ${jsString(chosen)} });`, kind: "action", step, n: number });
+      // A wizard reuses one dropdown id. The question name picks the one on screen.
+      const namedHere = Boolean(match.name) && bare.toLowerCase().includes(match.name.toLowerCase());
+      const chooseTarget = sharedId(match, matches) && namedHere
+        ? `page.getByRole('combobox', { name: ${jsString(match.name)}, exact: true })`
+        : target;
+      annotated.push({ line: `await ${chooseTarget}.selectOption({ label: ${jsString(chosen)} });`, kind: "action", step, n: number });
     } else if (credential) {
       lastHover = null;
       const origin = loginOrigin(candidates);

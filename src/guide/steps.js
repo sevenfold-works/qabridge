@@ -128,7 +128,7 @@ export function draftSteps(recordings, keep, pbi) {
         }
         add(`Click the ${e.name} ${e.role}${id(e)}.`, e, on);
       }
-      if (e.type === "select") add(`Choose <value>${e.testId ? id(e) : ` in ${e.name}`}.`, e, on);
+      if (e.type === "select") add(`Choose <value> in ${e.name}${id(e)}.`, e, on);
       if (e.type === "fill") {
         const signIn = fills.some(other => other.secret && (other.url || "") === (e.url || ""));
         const value = e.secret ? `\${QA_PASSWORD${suffix}}`
