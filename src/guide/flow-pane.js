@@ -153,6 +153,10 @@ function draw(state) {
   show("step-pad", Boolean(state.approved && state.pad));
   el("flow-pad").textContent = state.pad ?? "";
   el("flow-pad-path").textContent = state.padPath ? `Saved as ${state.padPath}.` : "";
+  const shared = state.padShared || [];
+  el("flow-pad-shared").textContent = shared.length
+    ? `Shared ${shared.map(item => `${item.name} at ${item.path}${item.reused ? " (reuse this; it was already generated)" : ""}`).join(". ")}. Paste each shared file into a PAD subflow with that name before you paste the main flow.`
+    : "";
   el("pad-copy").textContent = "Copy PAD flow";
   el("run-verdict").textContent = state.result ? state.result.split("\n").find(l => l.startsWith("Result:")) ?? "" : "";
   el("run-verdict").className = /passed/.test(el("run-verdict").textContent) ? "passed" : /failed/.test(el("run-verdict").textContent) ? "failed" : "";

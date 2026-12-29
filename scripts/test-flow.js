@@ -267,10 +267,12 @@ try {
   await guide.locator("#step-run").waitFor();
   await guide.locator("#step-pad").waitFor();
   const pad = await guide.textContent("#flow-pad");
-  assert.match(pad, /WebAutomation\.LaunchChrome\.LaunchChrome/);
+  assert.match(pad, /CALL SignIn/);
   assert.match(pad, /QA_USER_ID/);
   assert.doesNotMatch(pad, /qa-user|qa-pass/);
   assert.ok(fs.existsSync(path.join(folder, "9100.robin")));
+  assert.ok(fs.existsSync(path.join(cwd, "common", "SignIn.robin")));
+  assert.match(fs.readFileSync(path.join(cwd, "common", "SignIn.robin"), "utf8"), /WebAutomation\.LaunchChrome\.LaunchChrome/);
   await guide.click("#flow-run");
   await see("run-verdict", "passed");
   assert.doesNotMatch(await guide.textContent("#run-log"), /qa-user|qa-pass/);

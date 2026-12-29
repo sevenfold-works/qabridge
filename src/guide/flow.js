@@ -6,7 +6,7 @@ import { buildCase, ReplyError } from "../case.js";
 import { redact } from "../credentials.js";
 import { readPbi } from "../folder.js";
 import { writeHandoff } from "../handoff.js";
-import { csvFileName, FILES, parsePbiNumber, pbiId, pbiPath, robinFileName, specFileName } from "../paths.js";
+import { commonDir, csvFileName, FILES, parsePbiNumber, pbiId, pbiPath, robinFileName, specFileName } from "../paths.js";
 import { writePadFlow } from "../pad.js";
 import { stepMarks } from "../progress.js";
 import { saveRun } from "../run.js";
@@ -158,6 +158,16 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
       }
     }
     const robinText = read(robin);
+    const sharedDir = commonDir(folder);
+    const padShared = robinText && fs.existsSync(sharedDir)
+      ? fs.readdirSync(sharedDir)
+        .filter(name => name.endsWith(".robin") && new RegExp(`CALL ${name.slice(0, -6)}(?:\\s|$)`).test(robinText))
+        .map(name => ({
+          name: name.slice(0, -6),
+          path: path.relative(cwd, path.join(sharedDir, name)),
+          reused: /already generated/.test(robinText) && robinText.includes(`Uses ${name} (already generated)`),
+        }))
+      : [];
     return {
       plan: ours ? currentPlan(folder) : null,
       id, text: normalize(input.text), saved: Boolean(normalize(input.text)),
@@ -170,6 +180,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
       specPath: ours && specText ? path.relative(cwd, spec) : null,
       pad: ours ? robinText : null,
       padPath: ours && robinText ? path.relative(cwd, robin) : null,
+      padShared: ours ? padShared : [],
       hash: ours && caseText && specText ? bundleHash(caseText, specText, read(path.join(folder, STEPS))) : null,
       approved: Boolean(ours && approval && caseText && specText && approval.hash === bundleHash(caseText, specText, read(path.join(folder, STEPS)))),
       result: ours ? read(path.join(folder, FILES.result)) : null,

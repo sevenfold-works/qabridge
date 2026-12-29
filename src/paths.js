@@ -38,6 +38,12 @@ export function robinFileName(folder) {
   return `${pbiId(folder)}.robin`;
 }
 
+export function commonDir(folder) {
+  const parent = path.dirname(folder);
+  if (path.basename(parent) === "pbi") return path.join(path.dirname(parent), "common");
+  return path.join(parent, "common");
+}
+
 export function fieldPaths(folder, base) {
   return {
     text: path.join(folder, `${base}.txt`),
