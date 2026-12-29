@@ -42,6 +42,20 @@ test("a wizard can reuse one dropdown id when each step names its question", () 
   ]);
 });
 
+test("a combobox still builds when an older screen stored the open option list as its name", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [{ url: "https://example.test/survey", controls: [
+      { role: "combobox", name: "Select -- Very long choice label 1 ending Very long choice label 2 ending Very l" },
+      { role: "option", name: "20-29 hours" },
+    ] }] },
+    steps: ["Click the Select -- combobox."],
+  });
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.plays.filter(op => op.op === "click").map(op => [op.role, op.name]), [
+    ["combobox", "Select -- Very long choice label 1 ending Very long choice label 2 ending Very l"],
+  ]);
+});
+
 test("a survey Yes option builds even when another question also has Yes", () => {
   const result = actionsFromWalk({
     screens: { screens: [{ url: "https://example.test/survey", controls: [

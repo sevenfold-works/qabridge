@@ -477,7 +477,17 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
       continue;
     }
     const targetText = value ? text.replace(/^.*?\bin\s+/, "") : text;
-    const matches = id ? byId.get(id) : namedControls(targetText, { click, hover, dblclick, drag });
+    let matches = id ? byId.get(id) : namedControls(targetText, { click, hover, dblclick, drag });
+    if (!matches.length && (click || hover)) {
+      // An older screen may have stored the open option list as the combobox name.
+      const label = targetText
+        .replace(/^.*?\b(?:click|hover)\s+(?:on\s+|over\s+)?/, "")
+        .replace(/\.$/, "")
+        .replace(/^the\s+/, "")
+        .replace(/\s+combobox$/, "");
+      matches = controls.filter((item) => item.role === "combobox" && label &&
+        (item.name.toLowerCase() === label || item.name.toLowerCase().startsWith(`${label} `) || label.startsWith(`${item.name.toLowerCase()} `)));
+    }
     if (!matches.length) {
       issue(number, "No matching control. Copy its name and [id] from handoff.md or collect it again.");
       continue;
