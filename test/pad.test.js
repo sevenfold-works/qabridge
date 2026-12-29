@@ -101,6 +101,18 @@ test("a unique screen id turns a labeled click into a native PAD click", () => {
   assert.doesNotMatch(written.text, /ExecuteJavascript/);
 });
 
+test("close-tab steps stay in the PAD flow without an unsupported action", () => {
+  const { text, notes } = buildPadFlow({
+    steps: [
+      { text: "Open https://example.test/.", keep: true, do: [{ op: "open", url: "https://example.test/" }] },
+      { text: "Close the new browser tab.", keep: true, do: [{ op: "closeTab", which: "new" }] },
+      { text: "Close the original browser tab.", keep: true, do: [{ op: "closeTab", which: "original" }] },
+    ],
+  });
+  assert.doesNotMatch(text, /Unsupported action/);
+  assert.equal(notes.some(note => /does not cover/.test(note)), false);
+});
+
 test("writePadFlow saves a robin file and keeps secrets out", () => {
   const folder = tempFolder("pbi-12926");
   write(folder, "steps.json", `${JSON.stringify(native, null, 2)}\n`);

@@ -373,6 +373,39 @@ test("a submenu click hovers the menus that hide it, then clicks the leaf", () =
   assert.deepEqual(result.plays.filter(op => op.op !== "open").map(op => op.op), ["hover", "hover", "click"]);
 });
 
+test("a collected menuitemradio is a click, not a missing control", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [{ url: "https://example.test/", controls: [
+      { role: "menuitemradio", name: "AVAILABILITY" },
+      { role: "button", name: "AVAILABILITY" },
+    ] }] },
+    steps: ["Click the AVAILABILITY menuitemradio."],
+  });
+  assert.deepEqual(result.issues, []);
+  assert.match(result.lines.join("\n"), /getByRole\('menuitemradio', \{ name: 'AVAILABILITY', exact: true \}\)\.click\(\)/);
+  assert.deepEqual(result.plays.filter(op => op.op === "click").map(op => [op.role, op.name]), [
+    ["menuitemradio", "AVAILABILITY"],
+  ]);
+});
+
+test("close-tab steps are accepted so build can finish", () => {
+  const result = actionsFromWalk({
+    screens: { screens: [{ url: "https://example.test/", controls: [
+      { role: "link", name: "Home" },
+    ] }] },
+    steps: [
+      "Click the Home link.",
+      "Close the new browser tab.",
+      "Close the original browser tab.",
+    ],
+  });
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.plays.filter(op => op.op === "closeTab").map(op => [op.n, op.which]), [
+    [2, "new"],
+    [3, "original"],
+  ]);
+});
+
 test("a collected menu item is a click, not a missing control", () => {
   const result = actionsFromWalk({
     screens: { screens: [{ url: "https://example.test/admin/pso-contact", controls: [

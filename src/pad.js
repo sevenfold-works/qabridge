@@ -248,6 +248,12 @@ export function buildPadFlow(body, { id = "" } = {}) {
         pendingDialog = op.action === "dismiss" ? "dismiss" : "accept";
         continue;
       }
+      if (op.op === "closeTab") {
+        if (op.which === "new" && start) {
+          lines.push(`WebAutomation.LaunchChrome.AttachToChromeByUrl TargetDesktop: ${robinString("")} CommunicationMode: WebAutomation.BrowserCommunicationMethod.Extension TabUrl: ${robinString(start)} AttachTimeout: 10 MatchMode: WebAutomation.MatchMode.Mixed BrowserInstance=> Browser`);
+        }
+        continue;
+      }
       if (op.op === "press") {
         pauseClick();
         const key = String(op.key || "");

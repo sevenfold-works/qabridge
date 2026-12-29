@@ -54,6 +54,11 @@ function controlIds(step) {
   return [...String(step).matchAll(/\[([^\]\s]+)\]/g)].map((match) => match[1]);
 }
 
+// Longer names first so menuitemradio is not read as menuitem.
+const ACTION_ROLES = ["menuitemradio", "menuitemcheckbox", "menuitem", "combobox", "checkbox", "option", "button", "switch", "radio", "link", "tab"];
+const ACTION_ROLE_WORDS = ACTION_ROLES.join("|");
+const ACTION_LABEL_WORDS = `${ACTION_ROLE_WORDS}|field|textbox|searchbox|menu|control`;
+
 function indexControls(screens) {
   const pages = screens?.screens || [];
   const controls = [];
@@ -297,15 +302,15 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
 
   function namedControls(text, { click = false, hover = false, dblclick = false, drag = false } = {}) {
     const action = click || hover || dblclick || drag;
-    const role = action && text.match(/\b(link|button|switch|tab|menuitem|checkbox|radio|option|combobox)\.?$/i)?.[1]?.toLowerCase();
-    const roles = action ? ["button", "link", "switch", "tab", "menuitem", "checkbox", "radio", "option", "combobox"] : ["textbox", "searchbox"];
+    const role = action && text.match(new RegExp(`\\b(${ACTION_ROLE_WORDS})\\.?$`, "i"))?.[1]?.toLowerCase();
+    const roles = action ? ACTION_ROLES : ["textbox", "searchbox"];
     const target = text
       .replace(/^.*?\b(?:double-click|click|hover|drag)\s+(?:on\s+|over\s+)?/, "")
       .replace(/\.$/, "")
       .replace(/\s+in\s+the\s+.+/, "")
       .replace(/\s+to\s+the\s+.+$/, "")
       .replace(/\s+menu$/, "");
-    const label = target.replace(/^the\s+/, "").replace(/\s+(?:link|button|switch|tab|menuitem|field|textbox|searchbox|menu|checkbox|radio|option|combobox|control)$/, "");
+    const label = target.replace(/^the\s+/, "").replace(new RegExp(`\\s+(?:${ACTION_LABEL_WORDS})$`), "");
     return controls.filter((item) => roles.includes(item.role) &&
       (item.name.toLowerCase() === target || ((!role || item.role === role) && item.name.toLowerCase() === label)));
   }
@@ -455,6 +460,17 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
     if (dialog) {
       continue;
     }
+    const closeTab = bare.match(/^(?:on .+?,\s*)?close\s+(?:the\s+)?(new|extra|second|original|first|main|previous)\s+(?:browser\s+)?tab\.?$/i);
+    if (closeTab) {
+      const which = /^(?:new|extra|second)$/i.test(closeTab[1]) ? "new" : "original";
+      annotated.push({
+        line: which === "new" ? "await closeExtraTab();" : "await keepOriginalTab();",
+        kind: "action",
+        step,
+        n: number,
+      });
+      continue;
+    }
     if (press) {
       lastHover = null;
       if (dialogLine) annotated.push({ line: dialogLine, kind: "guard" });
@@ -501,7 +517,7 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
     }
     if (new Set(candidates.map(actionTarget)).size !== 1) {
       // A survey repeats Yes, No, and Select. The step already names the role.
-      const roleWord = bare.match(/\b(option|radio|checkbox|combobox|button|link|menuitem)\.?$/i)?.[1]?.toLowerCase();
+      const roleWord = bare.match(new RegExp(`\\b(${ACTION_ROLE_WORDS})\\.?$`, "i"))?.[1]?.toLowerCase();
       const sameName = candidates.every(item => item.name.toLowerCase() === candidates[0].name.toLowerCase());
       const roleMatches = roleWord ? candidates.filter(item => item.role === roleWord) : [];
       if (roleWord && sameName && roleMatches.length) candidates = [{ role: roleWord, name: roleMatches[0].name }];
@@ -514,7 +530,7 @@ export function actionsFromWalk({ steps, screens, expected, checks, seen = [], l
     const target = actionTarget(match);
     if (dialogLine && (click || dblclick || drag)) annotated.push({ line: dialogLine, kind: "guard" });
     if (hover) {
-      if (!["button", "link", "switch", "tab", "menuitem", "option", "combobox"].includes(match.role)) {
+      if (!["button", "link", "switch", "tab", "menuitem", "menuitemradio", "menuitemcheckbox", "option", "combobox"].includes(match.role)) {
         issue(number, "Hover a link, button, menu item, option, or combobox from handoff.md.");
         continue;
       }
@@ -679,6 +695,8 @@ function actionOf(line) {
     const ms = Number(line.match(/setTimeout\(r, (\d+)\)/)?.[1]);
     return ms > 0 ? { op: "wait", ms } : null;
   }
+  if (/closeExtraTab\(/.test(line)) return { op: "closeTab", which: "new" };
+  if (/keepOriginalTab\(/.test(line)) return { op: "closeTab", which: "original" };
   if (/page\.goto\(/.test(line)) {
     const url = quotedIn(line, /goto\(('(?:\\'|[^'])*')\)/);
     return url ? { op: "open", url } : null;
