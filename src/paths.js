@@ -34,6 +34,10 @@ export function csvFileName(folder) {
   return `${pbiId(folder)}-test-case.csv`;
 }
 
+export function robinFileName(folder) {
+  return `${pbiId(folder)}.robin`;
+}
+
 export function fieldPaths(folder, base) {
   return {
     text: path.join(folder, `${base}.txt`),

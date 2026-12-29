@@ -6,7 +6,8 @@ import { buildCase, ReplyError } from "../case.js";
 import { redact } from "../credentials.js";
 import { readPbi } from "../folder.js";
 import { writeHandoff } from "../handoff.js";
-import { csvFileName, FILES, parsePbiNumber, pbiId, pbiPath, specFileName } from "../paths.js";
+import { csvFileName, FILES, parsePbiNumber, pbiId, pbiPath, robinFileName, specFileName } from "../paths.js";
+import { writePadFlow } from "../pad.js";
 import { stepMarks } from "../progress.js";
 import { saveRun } from "../run.js";
 import { ScreenError } from "../screens.js";
@@ -143,11 +144,20 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
     const exists = fs.existsSync(folder);
     const input = exists ? readPbi(folder) : { text: "" };
     const spec = path.join(folder, specFileName(folder));
+    const robin = path.join(folder, robinFileName(folder));
     const caseText = read(path.join(folder, FILES.caseFile));
     const specText = read(spec);
     const approval = JSON.parse(read(path.join(folder, APPROVED)) ?? "null");
     const handoff = read(path.join(folder, FILES.handoff));
     const ours = fs.existsSync(path.join(folder, RECORDING));
+    if (ours && specText && fs.existsSync(path.join(folder, STEPS))) {
+      const stepsTime = fs.statSync(path.join(folder, STEPS)).mtimeMs;
+      const robinTime = fs.existsSync(robin) ? fs.statSync(robin).mtimeMs : 0;
+      if (stepsTime > robinTime) {
+        try { writePadFlow(folder, secrets); } catch { /* the tester can build again */ }
+      }
+    }
+    const robinText = read(robin);
     return {
       plan: ours ? currentPlan(folder) : null,
       id, text: normalize(input.text), saved: Boolean(normalize(input.text)),
@@ -158,6 +168,8 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
       csvPath: ours && caseText && fs.existsSync(path.join(folder, csvFileName(folder))) ? path.relative(cwd, path.join(folder, csvFileName(folder))) : null,
       spec: ours ? specText : null,
       specPath: ours && specText ? path.relative(cwd, spec) : null,
+      pad: ours ? robinText : null,
+      padPath: ours && robinText ? path.relative(cwd, robin) : null,
       hash: ours && caseText && specText ? bundleHash(caseText, specText, read(path.join(folder, STEPS))) : null,
       approved: Boolean(ours && approval && caseText && specText && approval.hash === bundleHash(caseText, specText, read(path.join(folder, STEPS)))),
       result: ours ? read(path.join(folder, FILES.result)) : null,
@@ -215,7 +227,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
 
   // Earlier outputs are moved aside, never deleted.
   function archive(folder, withPbi = false) {
-    const names = [...(withPbi ? [FILES.pbi] : []), FILES.screens, FILES.clicks, FILES.handoff, FILES.reply, FILES.caseFile, csvFileName(folder), FILES.result, specFileName(folder), RECORDING, APPROVED, STEPS, "review.html", "review.docx"]
+    const names = [...(withPbi ? [FILES.pbi] : []), FILES.screens, FILES.clicks, FILES.handoff, FILES.reply, FILES.caseFile, csvFileName(folder), FILES.result, specFileName(folder), robinFileName(folder), RECORDING, APPROVED, STEPS, "review.html", "review.docx"]
       .filter(name => fs.existsSync(path.join(folder, name)));
     if (!names.length) return null;
     const target = path.join(folder, `previous-${stamp()}`);
@@ -357,7 +369,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
       try { reply = JSON.parse(body); } catch { throw new FlowError("The reply is not valid JSON. Copy the whole JSON object."); }
       if (!reply || typeof reply !== "object" || Array.isArray(reply)) throw new FlowError("Paste the JSON object from the Copilot reply.");
       // Outputs from the earlier reply no longer match. Handoff time already archived older ones.
-      for (const name of [FILES.result, APPROVED, FILES.caseFile, csvFileName(folder), specFileName(folder)]) {
+      for (const name of [FILES.result, APPROVED, FILES.caseFile, csvFileName(folder), specFileName(folder), robinFileName(folder)]) {
         fs.rmSync(path.join(folder, name), { force: true });
       }
       fs.writeFileSync(path.join(folder, FILES.reply), `${body}\n`);
@@ -385,7 +397,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
       const steps = clean(applyReview(plan, parsed));
       if (!steps.some(step => step.keep && step.text)) throw new FlowError("Keep at least one step.");
       fs.writeFileSync(path.join(folder, STEPS), `${JSON.stringify({ steps }, null, 2)}\n`);
-      for (const name of [FILES.result, APPROVED, FILES.caseFile, csvFileName(folder), specFileName(folder)]) {
+      for (const name of [FILES.result, APPROVED, FILES.caseFile, csvFileName(folder), specFileName(folder), robinFileName(folder)]) {
         fs.rmSync(path.join(folder, name), { force: true });
       }
       writeReviewFiles(folder, input.id, steps);
@@ -412,6 +424,9 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
           });
           const after = built.plays.filter(op => !op.n).map(({ n, ...op }) => op);
           fs.writeFileSync(path.join(folder, STEPS), `${JSON.stringify({ steps: withDo, clickDelayMs: delayOf(JSON.stringify({ clickDelayMs: input.clickDelayMs })), ...(after.length ? { after } : {}) }, null, 2)}\n`);
+          writePadFlow(folder, secrets);
+        } else {
+          fs.rmSync(path.join(folder, robinFileName(folder)), { force: true });
         }
         writeReviewFiles(folder, input.id, steps);
         return { ...state(input.id), summary: built.summary, problem: built.problem ?? null };

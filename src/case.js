@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { loginSetup, loginClickLine, mentionsLogin, redact } from "./credentials.js";
 import { BLOCKED, INCOMPLETE, readPbi } from "./folder.js";
-import { csvFileName, FILES, pbiId, specFileName } from "./paths.js";
+import { csvFileName, FILES, pbiId, robinFileName, specFileName } from "./paths.js";
+import { writePadFlow } from "./pad.js";
 import { parseScreens } from "./screens.js";
 import { actionsFromWalk } from "./script.js";
 import { scrubScript } from "./scrub.js";
@@ -252,6 +253,7 @@ export function buildCase(folder, secrets = [], given = null) {
   const spec = path.join(folder, specFileName(folder));
   if (!testText) {
     if (fs.existsSync(spec)) fs.unlinkSync(spec);
+    fs.rmSync(path.join(folder, robinFileName(folder)), { force: true });
     return { wroteTest: false, reason, problem, summary, spec: null };
   }
   fs.writeFileSync(spec, testText);
@@ -265,5 +267,6 @@ export function buildCase(folder, secrets = [], given = null) {
     const after = plays.filter(op => !op.n).map(({ n, ...op }) => op);
     fs.writeFileSync(path.join(folder, "steps.json"), `${JSON.stringify({ steps, ...(after.length ? { after } : {}) }, null, 2)}\n`);
   }
+  writePadFlow(folder, secrets);
   return { wroteTest: true, spec, summary, plays };
 }

@@ -150,6 +150,10 @@ function draw(state) {
   el("flow-spec-path").textContent = state.specPath ? `Saved as ${state.specPath}.` : "";
   el("flow-approve").hidden = !state.spec || state.approved;
   show("step-run", state.approved);
+  show("step-pad", Boolean(state.approved && state.pad));
+  el("flow-pad").textContent = state.pad ?? "";
+  el("flow-pad-path").textContent = state.padPath ? `Saved as ${state.padPath}.` : "";
+  el("pad-copy").textContent = "Copy PAD flow";
   el("run-verdict").textContent = state.result ? state.result.split("\n").find(l => l.startsWith("Result:")) ?? "" : "";
   el("run-verdict").className = /passed/.test(el("run-verdict").textContent) ? "passed" : /failed/.test(el("run-verdict").textContent) ? "failed" : "";
 }
@@ -366,7 +370,7 @@ el("flow-number").onchange = async () => {
   show("flow-saved", state.saved);
   if (state.saved) el("flow-text").value = state.text;
   else el("flow-text").readOnly = false;
-  for (const step of ["step-handoff", "step-review", "step-run"]) show(step, false);
+  for (const step of ["step-handoff", "step-review", "step-run", "step-pad"]) show(step, false);
   el("flow-reply").value = "";
   el("show-steps").hidden = true;
   if (el("step-progress").open) el("step-progress").close();
@@ -459,6 +463,11 @@ el("flow-build").onclick = () => perform(async () => {
 el("flow-approve").onclick = () => perform(async () => {
   draw(await call("approve", { id: el("flow-number").value.trim(), hash: current.hash }));
   el("step-run").scrollIntoView({ block: "start" });
+});
+el("pad-copy").onclick = () => perform(async () => {
+  if (!current?.pad) throw new Error("Build and approve the test case first.");
+  await navigator.clipboard.writeText(current.pad);
+  el("pad-copy").textContent = "Copied";
 });
 
 const markFor = { pass: "✓", fail: "✕", now: "●", wait: "○" };
@@ -609,6 +618,7 @@ async function startNextPbi() {
   show("step-handoff", false);
   show("step-review", false);
   show("step-run", false);
+  show("step-pad", false);
   el("flow-screens").replaceChildren();
   el("build-summary").textContent = "";
   el("build-problem").textContent = "";
@@ -622,6 +632,7 @@ async function goToNextPbi() {
 
 el("next-pbi").onclick = () => goToNextPbi();
 el("next-pbi-run").onclick = () => goToNextPbi();
+el("next-pbi-pad").onclick = () => goToNextPbi();
 el("open-run-values").onclick = () => perform(openRunValues);
 el("open-run-values-run").onclick = () => perform(openRunValues);
 
