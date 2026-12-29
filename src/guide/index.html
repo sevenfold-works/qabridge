@@ -60,6 +60,7 @@
       </section>
       <section class="flow-step" id="step-pbi" aria-labelledby="pbi-title">
         <h2 id="pbi-title"><span class="step">2</span>Paste the PBI</h2>
+        <p class="note">Write one action per step. For sign-in, use ${QA_USER_ID} and ${QA_PASSWORD}. To name a shared block, use [[QABridge:Define SignIn]] and [[QABridge:End]]. A later PBI can say [[QABridge:Reuse SignIn]]. Inside a Define block, {Amount} is a parameter. See writing-pbis.md.</p>
         <label for="flow-number">PBI number</label>
         <input id="flow-number" type="text" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="Enter a number">
         <label for="flow-text">Description and acceptance criteria</label>
@@ -133,8 +134,9 @@
       <section class="flow-step" id="step-pad" aria-labelledby="pad-title" hidden>
         <h2 id="pad-title"><span class="step">6</span>Power Automate Desktop</h2>
         <p>Copy this flow into Power Automate Desktop. It uses native browser actions when a control has an id or name. JavaScript is used only when a step has a label and no id.</p>
-        <p class="note">In PAD, create a new flow, click the workspace, and paste. Sign-in values come from Windows environment variables, not from this file. Chrome needs the Power Automate browser extension.</p>
+        <p class="note">In PAD, create a new flow, click the workspace, and paste. If this PBI uses a shared sign-in, paste that shared file into a subflow first, then paste this main flow. Sign-in values come from Windows environment variables, not from this file. Chrome needs the Power Automate browser extension.</p>
         <p id="flow-pad-path" class="note"></p>
+        <p id="flow-pad-shared" class="note"></p>
         <pre id="flow-pad"></pre>
         <div class="actions start">
           <button id="pad-copy" class="primary" type="button">Copy PAD flow</button>

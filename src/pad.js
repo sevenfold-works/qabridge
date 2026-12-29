@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { pbiId, robinFileName } from "./paths.js";
+import { commonDir, pbiId, robinFileName } from "./paths.js";
 
 export { robinFileName };
 
@@ -51,11 +52,136 @@ function clickDelaySeconds(body) {
   return Math.min(10, Math.round(ms) / 1000);
 }
 
+const DEFINE_MARK = /^\s*\[\[\s*QABridge\s*:\s*(?:Define|Reusable|Reuseable)\s+<?([A-Za-z][A-Za-z0-9_]*)>?\s*\]\]\s*$/i;
+const REUSE_MARK = /^\s*\[\[\s*QABridge\s*:\s*Reuse\s+<?([A-Za-z][A-Za-z0-9_]*)>?\s*\]\]\s*$/i;
+const END_MARK = /^\s*\[\[\s*QABridge\s*:\s*End(?:\s+<?[A-Za-z][A-Za-z0-9_]*>?)?\s*\]\]\s*$/i;
+
+export function isQabridgeMark(text) {
+  const line = String(text || "").trim();
+  return DEFINE_MARK.test(line) || REUSE_MARK.test(line) || END_MARK.test(line);
+}
+
+function blockName(raw) {
+  const name = String(raw || "").replace(/[^A-Za-z0-9_]/g, "");
+  if (/^sign[\s_-]*in$/i.test(name) || /^login$/i.test(name)) return "SignIn";
+  if (/^sign[\s_-]*out$/i.test(name) || /^log[\s_-]*out$/i.test(name)) return "SignOut";
+  return name ? name.charAt(0).toUpperCase() + name.slice(1) : "";
+}
+
+function normalizeStep(text) {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/^\s*\d+[\).\]]\s*/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function paramName(raw) {
+  return String(raw || "").replace(/[^A-Za-z0-9_]/g, "");
+}
+
+function canonValues(values, params) {
+  const out = {};
+  for (const [key, value] of Object.entries(values || {})) {
+    const hit = (params || []).find(name => name.toLowerCase() === key.toLowerCase());
+    out[hit || key] = value;
+  }
+  return out;
+}
+
+export function paramsIn(text) {
+  const names = [];
+  const stripped = String(text || "").replace(/\$\{[^}]+\}/g, "");
+  for (const match of stripped.matchAll(/\{([A-Za-z][A-Za-z0-9_]*)\}/g)) {
+    const name = paramName(match[1]);
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+function sentenceRegex(sentence) {
+  let source = normalizeStep(sentence);
+  source = source.replace(/\$\{[^}]+\}/g, "§CRED§");
+  source = source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  source = source.replace(/§cred§/g, "\\$\\{[^}]+\\}");
+  source = source.replace(/\\\{[a-z][a-z0-9_]*\\\}/g, "(.+)");
+  return new RegExp(`^${source}$`);
+}
+
+function stepsMatch(stepText, sentence) {
+  const a = normalizeStep(stepText);
+  const b = normalizeStep(sentence);
+  if (!a || !b) return false;
+  if (a === b || a.includes(b) || b.includes(a)) return true;
+  return sentenceRegex(sentence).test(a) || sentenceRegex(stepText).test(b);
+}
+
+function extractParams(sentence, stepText) {
+  const names = paramsIn(sentence);
+  if (!names.length) return {};
+  let source = String(sentence || "").replace(/^\s*\d+[\).\]]\s*/, "").trim();
+  source = source.replace(/\$\{[^}]+\}/g, "§CRED§");
+  source = source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  source = source.replace(/§CRED§/g, "\\$\\{[^}]+\\}");
+  source = source.replace(/\\\{[A-Za-z][A-Za-z0-9_]*\\\}/g, "(.+)");
+  const match = String(stepText || "").replace(/^\s*\d+[\).\]]\s*/, "").trim().match(new RegExp(`^${source}$`, "i"));
+  if (!match) return {};
+  const values = {};
+  names.forEach((name, index) => {
+    if (match[index + 1]) values[name] = match[index + 1];
+  });
+  return values;
+}
+
+function credentialValue(value) {
+  const match = String(value || "").trim().match(/^\$\{(QA_(?:USER_ID|PASSWORD)(?:_\d{1,15})?)\}$/);
+  return match ? match[1] : "";
+}
+
+export function parseQabridgeMarks(pbiText) {
+  const defines = [];
+  const reuses = [];
+  let current = null;
+  for (const line of String(pbiText || "").split(/\r?\n/)) {
+    const define = line.match(DEFINE_MARK);
+    const reuse = line.match(REUSE_MARK);
+    if (define) {
+      current = { kind: "define", name: blockName(define[1]), sentences: [], params: [] };
+      if (current.name) defines.push(current);
+      continue;
+    }
+    if (reuse) {
+      const name = blockName(reuse[1]);
+      current = name ? { kind: "reuse", name, values: {} } : null;
+      if (current) reuses.push(current);
+      continue;
+    }
+    if (END_MARK.test(line)) {
+      current = null;
+      continue;
+    }
+    if (!current || !line.trim() || isQabridgeMark(line)) continue;
+    if (current.kind === "define") {
+      current.sentences.push(line.trim());
+      for (const name of paramsIn(line)) {
+        if (!current.params.includes(name)) current.params.push(name);
+      }
+      continue;
+    }
+    const assign = line.match(/^\s*\{([A-Za-z][A-Za-z0-9_]*)\}\s*=\s*(.+?)\s*$/);
+    if (assign) current.values[paramName(assign[1])] = assign[2].trim();
+  }
+  const known = defines.flatMap(item => item.params);
+  for (const reuse of reuses) reuse.values = canonValues(reuse.values, known);
+  return { defines, reuses };
+}
+
 function keptPlay(body) {
   const steps = Array.isArray(body?.steps) ? body.steps : [];
   const run = [];
   for (const step of steps) {
     if (!step || step.keep === false || !Array.isArray(step.do) || !step.do.length) continue;
+    if (isQabridgeMark(step.text)) continue;
     run.push(step);
   }
   return run;
@@ -186,15 +312,26 @@ function firstUrl(play) {
   return null;
 }
 
-export function buildPadFlow(body, { id = "" } = {}) {
-  const play = keptPlay(body);
+export function buildPadFlow(body, {
+  id = "",
+  play: givenPlay = null,
+  header = null,
+  launchedAlready = false,
+  closeBrowser = true,
+  loadLoginEnv = true,
+  credentialVars = false,
+  startUrlVar = false,
+  includeAfter = true,
+  stepOffset = 0,
+} = {}) {
+  const play = givenPlay || keptPlay(body);
   const notes = [];
   if (!play.length) return { text: null, notes: ["No runnable steps."] };
-  const start = firstUrl(play);
-  if (!start) return { text: null, notes: ["The steps do not open a page."] };
+  const start = firstUrl(play) || body?.startUrl || null;
+  if (!start && !launchedAlready && !startUrlVar) return { text: null, notes: ["The steps do not open a page."] };
 
   const delay = clickDelaySeconds(body);
-  const lines = [
+  const lines = header ? [...header] : [
     `# QABridge Power Automate Desktop flow${id ? ` for PBI ${id}` : ""}`,
     "# Paste this whole file into an empty desktop flow.",
     "# Native browser actions are used when a control has an id or name.",
@@ -203,18 +340,22 @@ export function buildPadFlow(body, { id = "" } = {}) {
     "",
   ];
 
-  for (const name of loginNames(play)) lines.push(...loadEnv(name), "");
+  if (loadLoginEnv) {
+    for (const name of loginNames(play)) lines.push(...loadEnv(name), "");
+  }
 
-  let launched = false;
+  let launched = launchedAlready;
   let pendingDialog = null;
   let usedJs = false;
 
   const ensureBrowser = (url) => {
+    const raw = String(url || "");
+    const target = /^[A-Za-z][A-Za-z0-9_]*$/.test(raw) ? raw : (startUrlVar ? "StartUrl" : robinString(raw));
     if (launched) {
-      lines.push(`WebAutomation.GoToWebPage.GoToWebPage BrowserInstance: Browser Url: ${robinString(url)} WaitForPageToLoadTimeout: 60`);
+      lines.push(`WebAutomation.GoToWebPage.GoToWebPage BrowserInstance: Browser Url: ${target} WaitForPageToLoadTimeout: 60`);
       return;
     }
-    lines.push(`WebAutomation.LaunchChrome.LaunchChrome Url: ${robinString(url)} WindowState: WebAutomation.BrowserWindowState.Normal ClearCache: False ClearCookies: False WaitForPageToLoadTimeout: 60 Timeout: 60 BrowserInstance=> Browser`);
+    lines.push(`WebAutomation.LaunchChrome.LaunchChrome Url: ${target} WindowState: WebAutomation.BrowserWindowState.Normal ClearCache: False ClearCookies: False WaitForPageToLoadTimeout: 60 Timeout: 60 BrowserInstance=> Browser`);
     launched = true;
   };
 
@@ -223,10 +364,10 @@ export function buildPadFlow(body, { id = "" } = {}) {
   };
 
   for (const [index, step] of play.entries()) {
-    lines.push(`# Step ${index + 1}. ${String(step.text || "").replace(/\r?\n/g, " ")}`);
+    lines.push(`# Step ${stepOffset + index + 1}. ${String(step.text || "").replace(/\r?\n/g, " ")}`);
     for (const op of step.do) {
       if (op.op === "open") {
-        ensureBrowser(op.url);
+        ensureBrowser(op.param ? op.param : op.url);
         continue;
       }
       if (!launched) ensureBrowser(start);
@@ -281,12 +422,16 @@ export function buildPadFlow(body, { id = "" } = {}) {
 
       const selector = cssSelector(op);
       if (op.op === "fill") {
-        if (op.value === "<value>" || (op.value == null && !op.env)) {
+        if (!op.param && (op.value === "<value>" || (op.value == null && !op.env))) {
           lines.push(fail(`Step ${index + 1} still needs a typed value.`));
           notes.push(`Step ${index + 1} still needs a typed value.`);
           continue;
         }
-        const textExpr = op.env ? varName(op.env) : robinString(op.value ?? "");
+        const textExpr = op.param
+          ? op.param
+          : op.env
+            ? (credentialVars ? (/PASSWORD/.test(op.env) ? "Password" : "UserId") : varName(op.env))
+            : robinString(op.value ?? "");
         if (selector) {
           const field = op.env?.includes("PASSWORD") ? `${selector}[type="password"]` : selector;
           lines.push(nativeFill(field, textExpr));
@@ -294,7 +439,7 @@ export function buildPadFlow(body, { id = "" } = {}) {
           usedJs = true;
           lines.push(runJs(`${finderJs(op)}if(!hits.length)return "NOT_FOUND";hits[0].focus();hits[0].value="";return "OK";`));
           lines.push(...requireJs(`Could not find ${op.name || "the field"}.`));
-          if (op.env) {
+          if (op.env || op.param) {
             lines.push(`MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: ${textExpr} DelayBetweenKeystrokes: 10 SendTextAsHardwareKeys: False`);
           } else {
             lines.push(runJs(`${finderJs(op)}if(!hits.length)return "NOT_FOUND";var el=hits[0];el.focus();el.value=${jsLiteral(op.value ?? "")};el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));return "OK";`));
@@ -305,7 +450,7 @@ export function buildPadFlow(body, { id = "" } = {}) {
       }
       if (op.op === "choose") {
         const listName = `Choice${index + 1}`;
-        lines.push(`SET ${listName} TO [${robinString(op.value || "")}]`);
+        lines.push(`SET ${listName} TO [${op.param || robinString(op.value || "")}]`);
         if (selector) {
           lines.push(`WebAutomation.SetDropDownListValue.SetDropDownListValueByName UseRegularExpression: False WaitForPageToLoadTimeout: 60 Control: ${robinString(selector)} BrowserInstance: Browser OptionNames: ${listName}`);
         } else {
@@ -360,7 +505,7 @@ export function buildPadFlow(body, { id = "" } = {}) {
     lines.push("");
   }
 
-  if (Array.isArray(body?.after)) {
+  if (includeAfter && Array.isArray(body?.after)) {
     lines.push("# Checks after the last step");
     for (const op of body.after) {
       if (op.op === "see" && op.name) {
@@ -370,9 +515,348 @@ export function buildPadFlow(body, { id = "" } = {}) {
     lines.push("");
   }
 
-  if (launched) lines.push("WebAutomation.CloseWebBrowser BrowserInstance: Browser");
+  if (closeBrowser && launched) lines.push("WebAutomation.CloseWebBrowser BrowserInstance: Browser");
   if (usedJs) notes.push("Some steps use JavaScript on the page because they have a label and no id.");
   return { text: `${lines.join("\n").replace(/\n{3,}/g, "\n\n")}\n`, notes };
+}
+
+function stepHas(step, test) {
+  return (step.do || []).some(test);
+}
+
+function loginClick(step) {
+  return stepHas(step, op => op.op === "click" && /log\s*in|sign\s*in/i.test(op.name || step.text || ""));
+}
+
+function logoutClick(step) {
+  return stepHas(step, op => op.op === "click" && /log\s*out|sign\s*out/i.test(op.name || step.text || ""));
+}
+
+function findLogin(play) {
+  const userAt = play.findIndex(step => stepHas(step, op => op.op === "fill" && /USER_ID/.test(op.env || "")));
+  const passAt = play.findIndex(step => stepHas(step, op => op.op === "fill" && /PASSWORD/.test(op.env || "")));
+  if (userAt < 0 || passAt < 0) return null;
+  let clickAt = -1;
+  for (let i = Math.max(userAt, passAt) + 1; i < play.length; i += 1) {
+    if (loginClick(play[i]) || stepHas(play[i], op => op.op === "click")) {
+      clickAt = i;
+      break;
+    }
+  }
+  if (clickAt < 0) return null;
+  let from = Math.min(userAt, passAt);
+  if (from > 0 && stepHas(play[from - 1], op => op.op === "open")) from -= 1;
+  return { from, to: clickAt, kind: "SignIn" };
+}
+
+function findLogout(play, after = -1) {
+  for (let i = play.length - 1; i > after; i -= 1) {
+    if (logoutClick(play[i])) return { from: i, to: i, kind: "SignOut" };
+  }
+  return null;
+}
+
+function slicePlay(play, span) {
+  return span ? play.slice(span.from, span.to + 1) : [];
+}
+
+function loginFingerprint(play, start) {
+  const ops = play.flatMap(step => step.do || []).map(op => ({
+    op: op.op,
+    role: op.role || "",
+    name: op.name || "",
+    testId: op.testId || "",
+    testAttr: op.testAttr || "",
+    path: op.path || "",
+  }));
+  return createHash("sha256").update(JSON.stringify({ start, ops })).digest("hex").slice(0, 8);
+}
+
+function readCommonIndex(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
+    .filter(name => name.endsWith(".json"))
+    .flatMap(name => {
+      try { return [JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"))]; }
+      catch { return []; }
+    });
+}
+
+function fileReady(dir, name, file) {
+  return Boolean(dir && fs.existsSync(path.join(dir, file || `${name}.robin`)));
+}
+
+function findNamed(index, name) {
+  return index.find(item => String(item.name || "").toLowerCase() === String(name || "").toLowerCase()) || null;
+}
+
+function pickCommonName(index, kind, fingerprint, dir, wanted = "", reuseNamed = false) {
+  if (wanted && reuseNamed) {
+    const named = findNamed(index, wanted);
+    if (named?.name && fileReady(dir, named.name, named.file)) {
+      return { name: named.name, reused: true };
+    }
+    if (!index.some(item => String(item.name || "").toLowerCase() === wanted.toLowerCase())) {
+      return { name: wanted, reused: false };
+    }
+  }
+  const same = index.find(item => item.kind === kind && item.fingerprint === fingerprint);
+  if (same?.name) {
+    return { name: same.name, reused: fileReady(dir, same.name, same.file) };
+  }
+  if (wanted && !index.some(item => item.name === wanted)) return { name: wanted, reused: false };
+  const base = wanted || kind;
+  if (!index.some(item => item.name === base)) return { name: base, reused: false };
+  return { name: `${base}_${fingerprint}`, reused: false };
+}
+
+function findSentenceSpan(play, sentences) {
+  const wants = (sentences || []).map(normalizeStep).filter(Boolean);
+  if (!wants.length) return null;
+  let best = null;
+  for (let i = 0; i < play.length; i += 1) {
+    if (!wants.some(want => stepsMatch(play[i].text, want))) continue;
+    let to = i;
+    while (to + 1 < play.length && wants.some(want => stepsMatch(play[to + 1].text, want))) to += 1;
+    if (!best || to - i > best.to - best.from) best = { from: i, to };
+    i = to;
+  }
+  return best;
+}
+
+function spanTaken(spans, from, to) {
+  return spans.some(span => !(to < span.from || from > span.to));
+}
+
+function playHasOpen(play) {
+  return play.some(step => stepHas(step, op => op.op === "open"));
+}
+
+function emitMainStep(body, step, launched, stepOffset) {
+  return buildPadFlow(body, {
+    play: [step],
+    header: [],
+    launchedAlready: launched,
+    closeBrowser: false,
+    loadLoginEnv: false,
+    includeAfter: false,
+    stepOffset,
+  });
+}
+
+function sharedHeader(name, params) {
+  return [
+    `# QABridge shared PAD flow ${name}`,
+    "# Paste this body into a PAD subflow with this exact name.",
+    `# Parameters: ${params.join(", ") || "none"}. The PBI flow sets them before CALL.`,
+    "# Sign-in values come from the caller. They are not stored in this file.",
+    "",
+  ];
+}
+
+function sharedParams(play) {
+  const userEnv = loginNames(play).find(name => /USER_ID/.test(name));
+  const passEnv = loginNames(play).find(name => /PASSWORD/.test(name));
+  const opens = playHasOpen(play);
+  const params = [];
+  if (opens) params.push("StartUrl");
+  if (userEnv || passEnv) params.push("UserId", "Password");
+  return { userEnv, passEnv, opens, params, loginLike: Boolean(userEnv && passEnv) };
+}
+
+function emitCall(lines, item, start) {
+  if (item.userEnv) lines.push(...loadEnv(item.userEnv), "");
+  if (item.passEnv) lines.push(...loadEnv(item.passEnv), "");
+  if (item.opens && !item.values?.StartUrl) lines.push(`SET StartUrl TO ${robinString(start || "")}`);
+  if (item.userEnv || item.passEnv) {
+    if (!item.values?.UserId) lines.push(`SET UserId TO ${item.userEnv ? varName(item.userEnv) : "QA_USER_ID"}`);
+    if (!item.values?.Password) lines.push(`SET Password TO ${item.passEnv ? varName(item.passEnv) : "QA_PASSWORD"}`);
+  }
+  for (const [name, value] of Object.entries(item.values || {})) {
+    const env = credentialValue(value);
+    if (env) {
+      lines.push(...loadEnv(env), "");
+      lines.push(`SET ${name} TO ${varName(env)}`);
+    } else {
+      lines.push(`SET ${name} TO ${robinString(value)}`);
+    }
+  }
+  lines.push(`CALL ${item.name}`);
+  lines.push("");
+}
+
+function bindParams(slice, sentences) {
+  return slice.map((step, index) => {
+    const sentence = sentences.find(line => stepsMatch(step.text, line)) || sentences[index] || "";
+    const names = paramsIn(sentence);
+    if (!names.length) return step;
+    const param = names[0];
+    return {
+      ...step,
+      do: (step.do || []).map(op => {
+        if (op.op === "fill" || op.op === "choose" || op.op === "open") return { ...op, param };
+        return op;
+      }),
+    };
+  });
+}
+
+function valuesFromSteps(slice, sentences, given = {}) {
+  const values = { ...given };
+  for (const step of slice) {
+    const sentence = sentences.find(line => stepsMatch(step.text, line));
+    if (!sentence) continue;
+    for (const [name, value] of Object.entries(extractParams(sentence, step.text))) {
+      if (values[name] == null || values[name] === "") values[name] = value;
+    }
+    for (const op of step.do || []) {
+      const names = paramsIn(sentence);
+      if (names[0] && values[names[0]] == null && op.value) values[names[0]] = op.value;
+    }
+  }
+  return values;
+}
+
+export function buildPadBundle(body, { id = "", folder = "", pbiText = "" } = {}) {
+  const play = keptPlay(body);
+  const start = firstUrl(play);
+  const marks = parseQabridgeMarks(pbiText);
+  const notes = [];
+  const shared = [];
+  const spans = [];
+  const dir = folder ? commonDir(folder) : "";
+  const index = dir ? readCommonIndex(dir) : [];
+  const flowBody = { ...body, startUrl: start };
+
+  const addSpan = (name, span, { reuse = false, sentences = [], named = false, values = {}, params = [] } = {}) => {
+    if (!name) return;
+    const from = span?.from ?? (name === "SignOut" ? play.length : 0);
+    const to = span?.to ?? (span ? span.to : from - 1);
+    if (span && spanTaken(spans, span.from, span.to)) return;
+    const rawSlice = span ? slicePlay(play, span) : [];
+    const saved = findNamed(index, name);
+    const blockSentences = sentences.length ? sentences : (saved?.sentences || []);
+    const slice = bindParams(rawSlice, blockSentences);
+    const fingerprint = rawSlice.length ? loginFingerprint(rawSlice, start) : (saved?.fingerprint || "");
+    const kind = name === "SignIn" || name === "SignOut" ? name : "Block";
+    const picked = pickCommonName(index, kind, fingerprint, dir, named || reuse ? name : "", reuse);
+    const reuseFile = reuse && fileReady(dir, picked.name, `${picked.name}.robin`);
+    const info = sharedParams(rawSlice);
+    const namedParams = [...new Set([...(params.length ? params : []), ...(saved?.params || []), ...blockSentences.flatMap(paramsIn), ...info.params])];
+    if (!rawSlice.length && saved?.params?.includes("StartUrl")) info.opens = true;
+    if (!rawSlice.length && (saved?.params?.includes("UserId") || name === "SignIn")) {
+      info.userEnv = info.userEnv || "QA_USER_ID";
+      info.passEnv = info.passEnv || "QA_PASSWORD";
+    }
+    const callValues = canonValues(valuesFromSteps(rawSlice, blockSentences, values), namedParams);
+    const built = reuseFile || !slice.length ? null : buildPadFlow(flowBody, {
+      play: slice,
+      header: sharedHeader(picked.name, namedParams),
+      closeBrowser: false,
+      loadLoginEnv: false,
+      credentialVars: info.loginLike,
+      startUrlVar: info.opens && !slice.some(step => (step.do || []).some(op => op.param === "StartUrl")),
+      launchedAlready: !info.opens,
+      includeAfter: false,
+    });
+    const item = {
+      name: picked.name,
+      kind,
+      fingerprint: fingerprint || saved?.fingerprint || "",
+      reused: Boolean(reuseFile || picked.reused),
+      params: namedParams,
+      text: built?.text || null,
+      file: `${picked.name}.robin`,
+      sentences: blockSentences,
+      values: callValues,
+      userEnv: info.userEnv,
+      passEnv: info.passEnv,
+      opens: info.opens,
+      from,
+      to,
+      insertOnly: !span,
+    };
+    shared.push(item);
+    spans.push(item);
+    if (built?.notes) notes.push(...built.notes);
+  };
+
+  for (const def of marks.defines) {
+    const span = findSentenceSpan(play, def.sentences)
+      || (def.name === "SignIn" ? findLogin(play) : null)
+      || (def.name === "SignOut" ? findLogout(play) : null);
+    addSpan(def.name, span, { sentences: def.sentences, named: true, params: def.params });
+  }
+  for (const reuse of marks.reuses) {
+    const name = reuse.name;
+    if (spans.some(span => span.name.toLowerCase() === name.toLowerCase())) continue;
+    const saved = findNamed(index, name);
+    const span = findSentenceSpan(play, saved?.sentences || [])
+      || (name === "SignIn" ? findLogin(play) : null)
+      || (name === "SignOut" ? findLogout(play) : null);
+    addSpan(name, span, { reuse: true, named: true, sentences: saved?.sentences || [], values: reuse.values, params: saved?.params || [] });
+  }
+
+  const login = findLogin(play);
+  const logout = findLogout(play, login?.to ?? -1);
+  if (login && !spanTaken(spans, login.from, login.to)) addSpan("SignIn", login);
+  if (logout && !spanTaken(spans, logout.from, logout.to)) addSpan("SignOut", logout);
+
+  if (!shared.length) {
+    const built = buildPadFlow(body, { id });
+    return { ...built, shared: [], main: built.text };
+  }
+
+  const header = [
+    `# QABridge Power Automate Desktop flow${id ? ` for PBI ${id}` : ""}`,
+    "# Paste this main body into the Main workspace.",
+    "# Shared parts are separate files under common/. Paste each one into a subflow with the same name.",
+    "# If a shared file was already created for an earlier PBI, reuse it. Do not rebuild that subflow unless the sign-in page changed.",
+    ...shared.map(item => `# Uses ${item.file}${item.reused ? " (already generated)" : ""}.`),
+    marks.defines.length || marks.reuses.length ? "# This PBI uses QABridge reusable markers." : "",
+    "",
+  ].filter((line, index, all) => line !== "" || all[index - 1] !== "");
+
+  const lines = [...header];
+  let launched = false;
+  const starts = spans.filter(span => span.insertOnly && span.from === 0);
+  for (const item of starts) {
+    emitCall(lines, item, start);
+    launched = launched || item.opens;
+  }
+  for (let i = 0; i < play.length; i += 1) {
+    const span = spans.find(item => !item.insertOnly && item.from === i);
+    if (span) {
+      emitCall(lines, span, start);
+      launched = true;
+      i = span.to;
+      continue;
+    }
+    const built = emitMainStep(flowBody, play[i], launched, i);
+    if (built.text) lines.push(built.text.trimEnd(), "");
+    if (built.notes) notes.push(...built.notes);
+    launched = true;
+  }
+  for (const item of spans.filter(span => span.insertOnly && span.from !== 0)) {
+    emitCall(lines, item, start);
+    launched = true;
+  }
+  if (Array.isArray(body?.after) && body.after.length) {
+    lines.push("# Checks after the last step");
+    for (const op of body.after) {
+      if (op.op === "see" && op.name) {
+        lines.push(`WAIT (WebAutomation.WaitForWebPageContent.WebPageToContainText BrowserInstance: Browser Text: ${robinString(op.name)}) FOR 60`);
+      }
+    }
+    lines.push("");
+  }
+  if (launched) lines.push("WebAutomation.CloseWebBrowser BrowserInstance: Browser");
+  return {
+    text: `${lines.join("\n").replace(/\n{3,}/g, "\n\n")}\n`,
+    notes,
+    shared,
+    main: true,
+  };
 }
 
 export function writePadFlow(folder, secrets = []) {
@@ -393,14 +877,35 @@ export function writePadFlow(folder, secrets = []) {
   try {
     screens = JSON.parse(fs.readFileSync(path.join(folder, "screens.json"), "utf8"));
   } catch { /* labels without a saved screen still convert */ }
-  const built = buildPadFlow(withScreenIds(body, screens), { id: pbiId(folder) });
+  let pbiText = "";
+  try { pbiText = fs.readFileSync(path.join(folder, "pbi.txt"), "utf8"); } catch { /* the writing standard is optional */ }
+  const built = buildPadBundle(withScreenIds(body, screens), { id: pbiId(folder), folder, pbiText });
   if (!built.text) {
     fs.rmSync(target, { force: true });
     return null;
   }
-  if (secrets.some(secret => secret && built.text.includes(secret))) {
+  const texts = [built.text, ...built.shared.map(item => item.text).filter(Boolean)];
+  if (secrets.some(secret => secret && texts.some(text => text.includes(secret)))) {
     throw new Error("Refusing to write a PAD flow containing a configured secret. Use login placeholders.");
   }
+  const dir = commonDir(folder);
+  for (const item of built.shared) {
+    if (item.reused || !item.text) continue;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, item.file), item.text);
+    fs.writeFileSync(path.join(dir, `${item.name}.json`), `${JSON.stringify({
+      name: item.name,
+      kind: item.kind,
+      fingerprint: item.fingerprint,
+      params: item.params,
+      file: item.file,
+      sentences: item.sentences || [],
+    }, null, 2)}\n`);
+  }
   fs.writeFileSync(target, built.text);
-  return { path: target, notes: built.notes, text: built.text };
+  const shared = built.shared.map(item => ({
+    ...item,
+    path: path.join(dir, item.file),
+  }));
+  return { path: target, notes: built.notes, text: built.text, shared };
 }

@@ -30,7 +30,7 @@ npm start
 The guide opens in a browser window. Leave that window open while you work.
 
 1. **Record.** Enter a starting address and a short note if you want them, then choose **Start recording**. A separate browser window opens with a fresh profile. Use the application as you normally would, including Back and new tabs. **Pause** when you need to. Close that window or choose **Stop recording** when you are done. The recording keeps page addresses without parameters, headings, and the names of buttons, links, and fields. It also keeps hover, keyboard keys such as Enter and Escape, double-click, drag, and browser dialogs. Typed values, passwords, and cookies are not saved. Recordings stay in `recordings/` on this computer. You can record before you have a PBI number, and one recording can be used for more than one PBI.
-2. **Paste the PBI.** Enter the number and the whole work item, then choose **Continue**. Tick the recordings to use. To change text that is already saved, choose **Edit PBI text**.
+2. **Paste the PBI.** Enter the number and the whole work item, then choose **Continue**. Tick the recordings to use. To change text that is already saved, choose **Edit PBI text**. For wording that builds cleanly, see [Writing a PBI](writing-pbis.md).
 3. **Create the handoff.** Screens on the PBI's site are already ticked. Untick pages that are not part of the test, such as an unrelated email page. **Create handoff.md** writes numbered draft steps from the recording. Read it, choose **Copy handoff**, and paste it into Copilot. Paste Copilot's JSON reply back and choose **Read reply**. Copilot marks steps to leave out, can suggest a missing step, and places each expected result after a step. It does not replace your list.
 4. **Review.** Untick, move, edit, or add steps. You own the final list. **Save review document** writes `review.docx` with STEP ids. Edit that file, then **Upload edited document**. Build and approve again after an upload. **+** adds a blank step under that row. The copy button repeats the step under it. You can drag a step by the grip. **Select all** and **Deselect all** tick or clear the list. A step that says `Wait for 5 seconds.` pauses there. The pause before each click starts at 500 milliseconds. Set it to 0 to turn that pause off. Where the work item states the exact text to type, that text replaces `<value>`. If a step still says `<value>`, type the test value yourself. A heading the recording showed can be ticked. That tick becomes a check in the test. **Build test case** writes the manual case, the Azure DevOps CSV, and `steps.json`. Each kept step in that file has the action to run. The Playwright script only runs those steps. Expected results must quote the work item or be a sentence you wrote. Anything else is listed under Gaps. If a control name is wrong, edit the action in `steps.json`. If you change the step sentence, build again. Choose **Approve** when the case and the steps are the ones you want to run.
 5. **Run.** **Run test** runs the approved steps. If you change the steps, `steps.json`, or the case, approve again. A sentence change still needs a build first. **Next PBI** clears the form so you can paste another work item. The PBI you just finished stays saved. You do not need to close the window or run `npm start` again.
@@ -62,11 +62,14 @@ QABridge writes Robin text, the same text PAD uses when you copy actions. You pa
 1. In the QABridge guide, choose **Copy PAD flow**. You can also open `pbi/pbi-<number>/<number>.robin` in Notepad and copy the whole file.
 2. Open Power Automate Desktop.
 3. Choose **New flow**. Give it a name, such as `PBI 123`.
-4. Click the empty workspace in the designer.
-5. Paste with **Ctrl+V**, or right-click the workspace and choose **Paste**.
-6. Check that the actions appear as PAD blocks, not as one comment. Save the flow.
+4. If the guide lists a shared file, such as `common/SignIn.robin`, create a subflow with that same name and paste the shared file into the subflow. Do this before you paste Main.
+5. Click the empty Main workspace in the designer.
+6. Paste with **Ctrl+V**, or right-click the workspace and choose **Paste**.
+7. Check that the actions appear as PAD blocks, not as one comment. Save the flow.
 
 Paste into an empty flow. If the workspace already has actions, create a new flow and paste there.
+
+A later PBI that uses the same sign-in page keeps the existing shared file. Paste that same `SignIn` subflow into the new PAD flow, then paste the new Main. QABridge does not write login again unless the sign-in page or its controls changed.
 
 If the whole paste does not land, copy a few actions at a time and paste those. Keep the same order.
 
@@ -96,7 +99,8 @@ The folder is `pbi/pbi-<number>/`.
 | `steps.json` | The step list you approved |
 | `case.md` | The manual test case, including gaps |
 | `<number>.spec.ts` | The Playwright test |
-| `<number>.robin` | The Power Automate Desktop flow |
+| `<number>.robin` | The Power Automate Desktop flow for this PBI |
+| `common/SignIn.robin` | Shared sign-in, when the steps log in. Later PBIs reuse this file when the sign-in page is the same |
 | `<number>-test-case.csv` | The Azure DevOps import file |
 | `result.txt` | Pass or fail for the last run |
 
@@ -113,7 +117,7 @@ node src/cli.js 123 --screenshot
 node src/cli.js 123 --headed
 ```
 
-Replace `123` with the PBI number. One run does the next missing step. `--menu` lets you redo an earlier step. `--screenshot` saves one picture per check under `pbi/pbi-123/runs/`. `--headed` shows the browser for a sign-in test. After the case is built, the PAD flow is `pbi/pbi-123/123.robin`. Paste that file with the steps in [Power Automate Desktop](#power-automate-desktop).
+Replace `123` with the PBI number. One run does the next missing step. `--menu` lets you redo an earlier step. `--screenshot` saves one picture per check under `pbi/pbi-123/runs/`. `--headed` shows the browser for a sign-in test. After the case is built, the PAD flow is `pbi/pbi-123/123.robin`. If the case signs in, the shared login is `common/SignIn.robin`. Paste those files with the steps in [Power Automate Desktop](#power-automate-desktop).
 
 Pull a work item, or push a finished result, only when you mean to talk to Azure DevOps. Create each token for one organization. The steps are on Microsoft's page: [Use personal access tokens](https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate?view=azure-devops).
 

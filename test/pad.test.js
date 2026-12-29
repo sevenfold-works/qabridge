@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { buildPadFlow, writePadFlow } from "../src/pad.js";
+import { buildPadFlow, parseQabridgeMarks, writePadFlow } from "../src/pad.js";
 import { tempFolder, write } from "../src/support.js";
+
+function pbiFolder(parent, id) {
+  const folder = path.join(parent, "pbi", `pbi-${id}`);
+  fs.mkdirSync(folder, { recursive: true });
+  return folder;
+}
 
 const native = {
   clickDelayMs: 500,
@@ -121,5 +128,144 @@ test("writePadFlow saves a robin file and keeps secrets out", () => {
   assert.equal(written.path, file);
   const text = fs.readFileSync(file, "utf8");
   assert.match(text, /PBI 12926/);
+  assert.match(text, /CALL SignIn/);
   assert.doesNotMatch(text, /super-secret-value/);
+  const shared = fs.readFileSync(path.join(path.dirname(folder), "common", "SignIn.robin"), "utf8");
+  assert.match(shared, /LaunchChrome/);
+  assert.match(shared, /Text: UserId/);
+  assert.doesNotMatch(shared, /super-secret-value|qb12926a|bridge12926/);
+});
+
+test("a later PBI reuses the same shared login instead of writing it again", () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "qabridge-"));
+  const first = pbiFolder(parent, "1");
+  const second = pbiFolder(parent, "2");
+  write(first, "steps.json", `${JSON.stringify(native, null, 2)}\n`);
+  write(second, "steps.json", `${JSON.stringify({
+    ...native,
+    steps: [
+      ...native.steps,
+      { id: "S20", text: "Click the Log Out link.", keep: true, do: [{ op: "click", role: "link", name: "Log Out", exact: true }] },
+    ],
+  }, null, 2)}\n`);
+  writePadFlow(first);
+  const signIn = path.join(parent, "common", "SignIn.robin");
+  const before = fs.readFileSync(signIn, "utf8");
+  const written = writePadFlow(second);
+  assert.equal(fs.readFileSync(signIn, "utf8"), before);
+  assert.match(written.text, /CALL SignIn/);
+  assert.match(written.text, /already generated/);
+  assert.match(written.text, /CALL SignOut/);
+  assert.doesNotMatch(written.text, /PopulateTextField/);
+  assert.ok(fs.existsSync(path.join(parent, "common", "SignOut.robin")));
+});
+
+test("a different sign-in page writes a second shared login", () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "qabridge-"));
+  const first = pbiFolder(parent, "1");
+  const second = pbiFolder(parent, "2");
+  write(first, "steps.json", `${JSON.stringify(native, null, 2)}\n`);
+  const other = {
+    ...native,
+    steps: native.steps.map(step => step.id !== "S1" ? step : {
+      ...step,
+      do: [{ op: "open", url: "https://other.example.test/login" }],
+    }),
+  };
+  write(second, "steps.json", `${JSON.stringify(other, null, 2)}\n`);
+  writePadFlow(first);
+  const written = writePadFlow(second);
+  const names = fs.readdirSync(path.join(parent, "common")).filter(name => name.endsWith(".robin"));
+  assert.equal(names.includes("SignIn.robin"), true);
+  assert.equal(names.some(name => /^SignIn_[0-9a-f]+\.robin$/.test(name)), true);
+  assert.match(written.text, /CALL SignIn_/);
+});
+
+test("QABridge markers are case insensitive and ignore ordinary headings", () => {
+  const marks = parseQabridgeMarks(`
+## End
+[[qabridge:define <signin>]]
+Enter the user id in Username.
+[[QABRIDGE:END]]
+[[QABridge:Reuse <SignIn>]]
+`);
+  assert.deepEqual(marks.defines.map(item => item.name), ["SignIn"]);
+  assert.deepEqual(marks.reuses.map(item => item.name), ["SignIn"]);
+  assert.equal(parseQabridgeMarks("##Reuseable <signin>\n##End").defines.length, 0);
+});
+
+test("brace names are parameters and dollar placeholders stay credentials", () => {
+  const marks = parseQabridgeMarks(`
+[[QABridge:Define Transfer]]
+Enter {Amount} in Amount.
+Choose {AccountType} in Account type.
+Enter \${QA_USER_ID} in Username.
+[[QABridge:End]]
+[[QABridge:Reuse Transfer]]
+{Amount} = 250
+{accounttype} = SAVINGS
+[[QABridge:End]]
+`);
+  assert.deepEqual(marks.defines[0].params, ["Amount", "AccountType"]);
+  assert.deepEqual(marks.reuses[0].values, { Amount: "250", AccountType: "SAVINGS" });
+});
+
+test("a later PBI can reuse a named block with parameters", () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "qabridge-"));
+  const first = pbiFolder(parent, "1");
+  const second = pbiFolder(parent, "2");
+  const transfer = (amount) => ({
+    clickDelayMs: 0,
+    steps: [
+      { text: "Open https://example.test/transfer.", keep: true, do: [{ op: "open", url: "https://example.test/transfer" }] },
+      { text: "Click the Transfer Funds link.", keep: true, do: [{ op: "click", testId: "transfer", testAttr: "id" }] },
+      { text: `Enter ${amount} in Amount.`, keep: true, do: [{ op: "fill", testId: "amount", testAttr: "id", value: amount }] },
+      { text: "Click the Transfer button.", keep: true, do: [{ op: "click", testId: "go", testAttr: "id" }] },
+    ],
+  });
+  write(first, "pbi.txt", `[[QABridge:Define Transfer]]
+Click the Transfer Funds link.
+Enter {Amount} in Amount.
+Click the Transfer button.
+[[QABridge:End]]
+`);
+  write(first, "steps.json", `${JSON.stringify(transfer("100"), null, 2)}\n`);
+  write(second, "pbi.txt", `[[QABridge:Reuse Transfer]]
+{Amount} = 250
+[[QABridge:End]]
+`);
+  write(second, "steps.json", `${JSON.stringify(transfer("250"), null, 2)}\n`);
+  writePadFlow(first);
+  const shared = fs.readFileSync(path.join(parent, "common", "Transfer.robin"), "utf8");
+  assert.match(shared, /Text: Amount/);
+  assert.doesNotMatch(shared, /Text: \$'''100'''/);
+  const written = writePadFlow(second);
+  assert.equal(fs.readFileSync(path.join(parent, "common", "Transfer.robin"), "utf8"), shared);
+  assert.match(written.text, /SET Amount TO \$'''250'''/);
+  assert.match(written.text, /CALL Transfer/);
+  assert.doesNotMatch(written.text, /PopulateTextField/);
+});
+
+test("a later PBI can reuse a named block with a QABridge marker", () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "qabridge-"));
+  const first = pbiFolder(parent, "1");
+  const second = pbiFolder(parent, "2");
+  write(first, "pbi.txt", `[[QABridge:Define SignIn]]
+Open https://parabank.parasoft.com/parabank/index.htm.
+Enter \${QA_USER_ID_12926} in username [username].
+Enter \${QA_PASSWORD_12926} in password [password].
+Click the Log In button.
+[[QABridge:End]]
+`);
+  write(first, "steps.json", `${JSON.stringify(native, null, 2)}\n`);
+  write(second, "pbi.txt", "[[qabridge:reuse <signin>]]\nClick the FIND TRANSACTIONS button.\n");
+  write(second, "steps.json", `${JSON.stringify(native, null, 2)}\n`);
+  writePadFlow(first);
+  const signIn = path.join(parent, "common", "SignIn.robin");
+  const before = fs.readFileSync(signIn, "utf8");
+  const written = writePadFlow(second);
+  assert.equal(fs.readFileSync(signIn, "utf8"), before);
+  assert.match(written.text, /CALL SignIn/);
+  assert.match(written.text, /already generated/);
+  assert.match(written.text, /QABridge reusable markers/);
 });
