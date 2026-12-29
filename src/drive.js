@@ -40,9 +40,31 @@ async function visibleControl(page, op) {
   return await visible.count() ? visible : found;
 }
 
+async function comboByOwnName(page, op) {
+  if (op.role !== "combobox" || !op.name) return null;
+  const boxes = page.getByRole("combobox");
+  const hits = [];
+  for (let index = 0; index < await boxes.count(); index += 1) {
+    const item = boxes.nth(index);
+    if (!await item.isVisible().catch(() => false)) continue;
+    const own = await item.evaluate((node) => {
+      const clean = (value) => String(value || "").replace(/\s+/g, " ").trim();
+      if (node.matches("select")) return clean(node.selectedOptions?.[0]?.textContent || "");
+      const copy = node.cloneNode(true);
+      copy.querySelectorAll("[role=listbox], [role=option], [role=menu], ul, ol").forEach((child) => child.remove());
+      return clean(copy.innerText || "");
+    }).catch(() => "");
+    // Older recordings stored the open list as the name, sometimes cut to 80 characters.
+    if (own && (own === op.name || op.name.startsWith(`${own} `))) hits.push(item);
+  }
+  return hits.length === 1 ? hits[0] : null;
+}
+
 async function shown(page, op) {
   const primary = await visibleControl(page, op);
   if (!op.name || await primary.count()) return primary;
+  const combo = await comboByOwnName(page, op);
+  if (combo) return combo;
   return page.getByText(op.name, { exact: true });
 }
 

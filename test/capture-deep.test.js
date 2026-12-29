@@ -8,6 +8,7 @@ import path from "node:path";
 import { drive } from "../src/drive.js";
 import { createSession } from "../src/guide/session.js";
 import { draftSteps } from "../src/guide/steps.js";
+import { readControls } from "../src/record.js";
 
 let browser;
 before(async () => { browser = await chromium.launch(); });
@@ -198,6 +199,47 @@ test("a survey wizard click uses the Yes option on screen", async t => {
   ]}));
   await drive(page, file);
   assert.equal(await page.locator("#picked").innerText(), "choice10004");
+});
+
+test("an open combobox is named by its own value, not by every option joined together", async t => {
+  const choices = Array.from({ length: 8 }, (_, i) => `Very long choice label ${i + 1} ending`);
+  const { session, page } = await serve(t, `
+    <div role="combobox" tabindex="0">
+      <span>Select --</span>
+      <ul role="listbox" hidden>${choices.map(name => `<li role="option">${name}</li>`).join("")}</ul>
+    </div>
+    <p id="picked"></p>
+    <script>
+      const box = document.querySelector("[role=combobox]");
+      const list = box.querySelector("[role=listbox]");
+      box.addEventListener("click", () => { list.hidden = false; });
+      list.addEventListener("click", event => {
+        const option = event.target.closest("[role=option]");
+        if (option) document.getElementById("picked").textContent = option.textContent;
+      });
+    </script>`);
+  const closed = (await readControls(page)).find(item => item.role === "combobox");
+  assert.equal(closed?.name, "Select --");
+  await page.getByRole("combobox").click();
+  const opened = (await readControls(page)).find(item => item.role === "combobox");
+  assert.equal(opened?.name, "Select --");
+  await page.waitForTimeout(300);
+  const { events } = await session.stop();
+  const click = events.find(event => event.type === "click" && event.role === "combobox");
+  assert.equal(click?.name, "Select --");
+
+  const url = page.url();
+  const replay = await browser.newPage();
+  t.after(() => replay.close());
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "qabridge-combo-")), "steps.json");
+  const longName = `Select -- ${choices.join(" ")}`.slice(0, 80);
+  fs.writeFileSync(file, JSON.stringify({ clickDelayMs: 0, steps: [
+    { n: 1, text: "Open", do: [{ op: "open", url }] },
+    { n: 2, text: "Click the Select -- combobox.", do: [{ op: "click", role: "combobox", name: longName, exact: true }] },
+    { n: 3, text: "Click the choice.", do: [{ op: "click", role: "option", name: choices[0], exact: true }] },
+  ]}));
+  await drive(replay, file);
+  assert.equal(await replay.locator("#picked").innerText(), choices[0]);
 });
 
 test("a browser dialog is recorded and does not store a typed prompt value", async t => {

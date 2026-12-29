@@ -116,6 +116,16 @@ export async function readControls(page) {
           const wrap = node.closest("label");
           if (wrap && wrap !== node) label = wrap.innerText;
         }
+        // An open list is inside the combobox, so innerText becomes every option joined together.
+        // That string is not the control's name, and it is cut short before it can be found again.
+        if (!clean(label) && (node.matches("select") || node.getAttribute("role") === "combobox")) {
+          if (node.matches("select")) label = node.selectedOptions?.[0]?.textContent || "";
+          else {
+            const copy = node.cloneNode(true);
+            copy.querySelectorAll("[role=listbox], [role=option], [role=menu], ul, ol").forEach((child) => child.remove());
+            label = copy.innerText || "";
+          }
+        }
         if (!clean(label)) label = node.innerText || node.getAttribute("placeholder") || node.getAttribute("title") || "";
         if (!clean(label)) {
           const row = node.closest("tr");

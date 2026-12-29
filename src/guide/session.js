@@ -54,10 +54,17 @@ function listen() {
     if (wrap && wrap !== el && clean(wrap.innerText)) return clean(wrap.innerText);
     return "";
   }
+  function ownComboText(el) {
+    if (el.matches("select")) return clean(el.selectedOptions?.[0]?.textContent || "");
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll?.("[role=listbox], [role=option], [role=menu], [role=menubar], ul, ol").forEach(child => child.remove());
+    return clean(copy.innerText || "");
+  }
   function name(el) {
     const label = labelText(el);
     if (label) return label;
     if (el.matches("input[type=submit],input[type=button],input[type=reset]")) return clean(el.getAttribute("value"));
+    if (el.matches("select") || el.getAttribute("role") === "combobox") return ownComboText(el) || clean(el.getAttribute("title") || el.getAttribute("name"));
     if (el.matches(fields)) return clean(el.getAttribute("placeholder") || el.getAttribute("title") || el.getAttribute("name"));
     return clean(el.innerText || el.getAttribute("title") || el.querySelector("img[alt]")?.getAttribute("alt"));
   }
