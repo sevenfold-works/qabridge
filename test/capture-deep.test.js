@@ -90,6 +90,22 @@ test("a drag records the start and the drop target", async t => {
   assert.equal(drag?.toName, "Done");
 });
 
+test("a menuitemradio is collected and a div with that role is recorded", async t => {
+  const { session, page } = await serve(t, `
+    <h1>Schedule</h1>
+    <button role="menuitemradio">AVAILABILITY</button>
+    <div role="menuitemradio" tabindex="0">SHIFTS</div>`);
+  const collected = await readControls(page);
+  assert.ok(collected.some(item => item.role === "menuitemradio" && item.name === "AVAILABILITY"), JSON.stringify(collected));
+  assert.ok(collected.some(item => item.role === "menuitemradio" && item.name === "SHIFTS"), JSON.stringify(collected));
+  await page.getByRole("menuitemradio", { name: "SHIFTS" }).click();
+  await page.waitForTimeout(300);
+  const rec = await session.stop();
+  const url = rec.events.find(event => event.type === "screen")?.url;
+  const steps = draftSteps([rec], new Set([url])).map(step => step.text);
+  assert.ok(steps.includes("Click the SHIFTS menuitemradio."), steps.join(" | "));
+});
+
 test("a live hover-menu journey drafts hover then click, and a click-opened menu stays a click", async t => {
   const hoverPage = await serve(t, `
     <style>

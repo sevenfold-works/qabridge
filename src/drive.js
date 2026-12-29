@@ -180,6 +180,15 @@ async function perform(state, op, login) {
     await new Promise(resolve => setTimeout(resolve, 600));
     return;
   }
+  if (op.op === "closeTab") {
+    if (op.which === "new") {
+      for (const extra of state.page.context().pages()) {
+        if (extra !== state.page && !extra.isClosed()) await extra.close().catch(() => {});
+      }
+      state.tab = null;
+    }
+    return;
+  }
   if (op.op === "click") {
     if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay));
     if (op.newTab) {

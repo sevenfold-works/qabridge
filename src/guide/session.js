@@ -32,7 +32,7 @@ function listen() {
   if (window !== top || window.__qbRecorder) return;
   window.__qbRecorder = true;
   const clean = value => String(value || "").replace(/\s+/g, " ").trim().slice(0, 80);
-  const controls = 'a,button,summary,input[type=submit],input[type=button],input[type=reset],input[type=checkbox],input[type=radio],[role=button],[role=link],[role=menuitem],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=option],[role=combobox]';
+  const controls = 'a,button,summary,input[type=submit],input[type=button],input[type=reset],input[type=checkbox],input[type=radio],[role=button],[role=link],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=option],[role=combobox]';
   const fields = 'input:not([type=submit]):not([type=button]):not([type=reset]):not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea,select,[contenteditable=""],[contenteditable=true]';
   const send = data => window.__qbEvent?.(data).catch(() => {});
   function labelText(el) {
