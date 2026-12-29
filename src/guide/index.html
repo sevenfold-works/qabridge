@@ -130,6 +130,17 @@
         <p id="run-verdict" role="status"></p>
         <details id="run-log-view" hidden><summary>Runner output</summary><pre id="run-log"></pre></details>
       </section>
+      <section class="flow-step" id="step-pad" aria-labelledby="pad-title" hidden>
+        <h2 id="pad-title"><span class="step">6</span>Power Automate Desktop</h2>
+        <p>Copy this flow into Power Automate Desktop. It uses native browser actions when a control has an id or name. JavaScript is used only when a step has a label and no id.</p>
+        <p class="note">In PAD, create a new flow, click the workspace, and paste. Sign-in values come from Windows environment variables, not from this file. Chrome needs the Power Automate browser extension.</p>
+        <p id="flow-pad-path" class="note"></p>
+        <pre id="flow-pad"></pre>
+        <div class="actions start">
+          <button id="pad-copy" class="primary" type="button">Copy PAD flow</button>
+          <button id="next-pbi-pad" type="button">Next PBI</button>
+        </div>
+      </section>
       <p id="flow-error" class="problem" role="alert"></p>
     </div>
     <button id="close-planner" class="text-button planner-only">← Back to Record, then test</button>

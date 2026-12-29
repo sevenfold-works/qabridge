@@ -159,6 +159,7 @@ async function perform(folder, step, { log, env, spawnImpl, stdout, collect, scr
       const result = buildCase(folder, secrets(env));
       reportGeneration(result.summary, log);
       log(result.wroteTest ? "Case and test written." : `Case written. No test. ${result.problem} See Gaps in case.md.`);
+      if (result.wroteTest) log("Power Automate Desktop flow written. Paste the .robin file into an empty PAD flow.");
       return result.wroteTest ? 0 : 1;
     } catch (error) {
       if (error instanceof ReplyError || error instanceof ScreenError) {

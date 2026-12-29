@@ -265,6 +265,12 @@ try {
   if (process.env.FLOW_SHOT) await guide.locator("#step-review").screenshot({ path: process.env.FLOW_SHOT });
   await guide.click("#flow-approve");
   await guide.locator("#step-run").waitFor();
+  await guide.locator("#step-pad").waitFor();
+  const pad = await guide.textContent("#flow-pad");
+  assert.match(pad, /WebAutomation\.LaunchChrome\.LaunchChrome/);
+  assert.match(pad, /QA_USER_ID/);
+  assert.doesNotMatch(pad, /qa-user|qa-pass/);
+  assert.ok(fs.existsSync(path.join(folder, "9100.robin")));
   await guide.click("#flow-run");
   await see("run-verdict", "passed");
   assert.doesNotMatch(await guide.textContent("#run-log"), /qa-user|qa-pass/);
