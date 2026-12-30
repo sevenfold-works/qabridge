@@ -323,6 +323,7 @@ export function buildPadFlow(body, {
   startUrlVar = false,
   includeAfter = true,
   stepOffset = 0,
+  recordResults = false,
 } = {}) {
   const play = givenPlay || keptPlay(body);
   const notes = [];
@@ -360,28 +361,48 @@ export function buildPadFlow(body, {
   };
 
   const pauseClick = () => {
-    if (delay) lines.push(`WAIT ${delay}`);
+    if (delay) {
+      lines.push("# Pause briefly before the click so the page can settle.");
+      lines.push(`WAIT ${delay}`);
+    }
   };
 
   for (const [index, step] of play.entries()) {
     lines.push(`# Step ${stepOffset + index + 1}. ${String(step.text || "").replace(/\r?\n/g, " ")}`);
+    if (recordResults) {
+      lines.push(`# Start this step as Pass. If a PAD action fails, the block below changes it to Fail.`);
+      lines.push(`SET TestResult TO ${robinString("Pass")}`);
+      lines.push(`BLOCK Step${stepOffset + index + 1}`);
+      lines.push("ON BLOCK ERROR");
+      lines.push(`    SET TestResult TO ${robinString("Fail")}`);
+      lines.push("END");
+    }
     for (const op of step.do) {
       if (op.op === "open") {
+        lines.push("# Open the page in Chrome. QA team: replace this with the recorded browser instance if needed.");
         ensureBrowser(op.param ? op.param : op.url);
         continue;
       }
-      if (!launched) ensureBrowser(start);
+      if (!launched) {
+        lines.push("# Open the starting page in Chrome before the first browser action.");
+        ensureBrowser(start);
+      }
 
       if (op.op === "wait") {
         const seconds = Math.max(0, Number(op.ms) || 0) / 1000;
-        if (seconds) lines.push(`WAIT ${seconds}`);
+        if (seconds) {
+          lines.push(`# Wait ${seconds} seconds.`);
+          lines.push(`WAIT ${seconds}`);
+        }
         continue;
       }
       if (op.op === "back") {
+        lines.push("# Go back to the previous page.");
         lines.push("WebAutomation.GoToWebPage.NavigateBack WaitForPageToLoadTimeout: 60 BrowserInstance: Browser");
         continue;
       }
       if (op.op === "forward") {
+        lines.push("# Go forward to the next page.");
         lines.push("WebAutomation.GoToWebPage.NavigateForward WaitForPageToLoadTimeout: 60 BrowserInstance: Browser");
         continue;
       }
@@ -391,7 +412,10 @@ export function buildPadFlow(body, {
       }
       if (op.op === "closeTab") {
         if (op.which === "new" && start) {
+          lines.push("# Return PAD to the original tab after the extra tab is closed.");
           lines.push(`WebAutomation.LaunchChrome.AttachToChromeByUrl TargetDesktop: ${robinString("")} CommunicationMode: WebAutomation.BrowserCommunicationMethod.Extension TabUrl: ${robinString(start)} AttachTimeout: 10 MatchMode: WebAutomation.MatchMode.Mixed BrowserInstance=> Browser`);
+        } else {
+          lines.push("# Close-tab step kept for the QA team. Attach or close the matching browser tab in PAD if this run needs it.");
         }
         continue;
       }
@@ -399,10 +423,12 @@ export function buildPadFlow(body, {
         pauseClick();
         const key = String(op.key || "");
         const send = key.length === 1 ? key : `{${key}}`;
+        lines.push(`# Press ${key || "the key"} on the page.`);
         lines.push(`MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: ${robinString(send)} DelayBetweenKeystrokes: 10 SendTextAsHardwareKeys: False`);
         continue;
       }
       if (op.op === "url") {
+        lines.push("# Read the page address and fail the step if the expected path is missing.");
         lines.push("WebAutomation.GetDetailsOfWebPage BrowserInstance: Browser DetailsType: WebAutomation.DetailsType.URLAddress Details=> PageUrl");
         lines.push(`IF NOT(Contains(PageUrl, ${robinString(op.path || "")}, False)) THEN`);
         lines.push(`    ${fail(`The page address did not contain ${op.path || ""}.`)}`);
@@ -412,10 +438,14 @@ export function buildPadFlow(body, {
       if (op.op === "see") {
         const selector = cssSelector(op);
         if (selector) {
+          lines.push(`# Wait until the page shows the control ${selector}.`);
           lines.push(`WAIT (WebAutomation.WaitForWebPageContent.WebPageToContainElement BrowserInstance: Browser Control: ${robinString(selector)}) FOR 60`);
         } else if (op.name) {
           const wait = `WAIT (WebAutomation.WaitForWebPageContent.WebPageToContainText BrowserInstance: Browser Text: ${robinString(op.name)}) FOR 60`;
-          if (lines.at(-1) !== wait) lines.push(wait);
+          if (lines.at(-1) !== wait) {
+            lines.push(`# Wait until the page shows the text ${op.name}.`);
+            lines.push(wait);
+          }
         }
         continue;
       }
@@ -430,13 +460,16 @@ export function buildPadFlow(body, {
         const textExpr = op.param
           ? op.param
           : op.env
-            ? (credentialVars ? (/PASSWORD/.test(op.env) ? "Password" : "UserId") : varName(op.env))
+            ? (credentialVars ? (/PASSWORD/.test(op.env) ? "Password" : "UserID") : varName(op.env))
             : robinString(op.value ?? "");
         if (selector) {
           const field = op.env?.includes("PASSWORD") ? `${selector}[type="password"]` : selector;
+          lines.push(`# Type into ${op.name || field}. Native PAD action because the field has an id or name.`);
           lines.push(nativeFill(field, textExpr));
         } else {
           usedJs = true;
+          lines.push(`# No id or name was captured for ${op.name || "this field"}. This uses page JavaScript as a last fallback.`);
+          lines.push("# QA team: replace this with a native PAD fill on the recorded UI element.");
           lines.push(runJs(`${finderJs(op)}if(!hits.length)return "NOT_FOUND";hits[0].focus();hits[0].value="";return "OK";`));
           lines.push(...requireJs(`Could not find ${op.name || "the field"}.`));
           if (op.env || op.param) {
@@ -452,9 +485,12 @@ export function buildPadFlow(body, {
         const listName = `Choice${index + 1}`;
         lines.push(`SET ${listName} TO [${op.param || robinString(op.value || "")}]`);
         if (selector) {
+          lines.push(`# Choose a value in ${op.name || selector}. Native PAD action because the list has an id or name.`);
           lines.push(`WebAutomation.SetDropDownListValue.SetDropDownListValueByName UseRegularExpression: False WaitForPageToLoadTimeout: 60 Control: ${robinString(selector)} BrowserInstance: Browser OptionNames: ${listName}`);
         } else {
           usedJs = true;
+          lines.push(`# No id or name was captured for ${op.name || "this list"}. This uses page JavaScript as a last fallback.`);
+          lines.push("# QA team: replace this with a native PAD list action on the recorded UI element.");
           lines.push(runJs(`${finderJs({ ...op, role: op.role || "combobox" })}if(!hits.length)return "NOT_FOUND";var el=hits[0];var want=${jsLiteral(op.value || "")};if(el.tagName==="SELECT"){for(var j=0;j<el.options.length;j++){if(el.options[j].text===want||el.options[j].value===want){el.selectedIndex=j;el.dispatchEvent(new Event("change",{bubbles:true}));return "OK";}}}return "NOT_FOUND";`));
           lines.push(...requireJs(`Could not choose ${op.value || "the list value"}.`));
         }
@@ -463,9 +499,12 @@ export function buildPadFlow(body, {
       if (op.op === "hover") {
         pauseClick();
         if (selector) {
+          lines.push(`# Hover ${op.name || selector}. Native PAD action because the control has an id or name.`);
           lines.push(`WebAutomation.HoverOverElement BrowserInstance: Browser Control: ${robinString(selector)} UseActualMouse: False`);
         } else {
           usedJs = true;
+          lines.push(`# No id or name was captured for ${op.name || "this control"}. This uses page JavaScript as a last fallback.`);
+          lines.push("# QA team: replace this with a native PAD hover on the recorded UI element.");
           lines.push(runJs(`${finderJs(op)}if(!hits.length)return "NOT_FOUND";hits[0].dispatchEvent(new MouseEvent("mouseover",{bubbles:true}));return "OK";`));
           lines.push(...requireJs(`Could not hover ${op.name || "the control"}.`));
         }
@@ -476,10 +515,13 @@ export function buildPadFlow(body, {
         const dialog = pendingDialog;
         pendingDialog = null;
         if (selector) {
+          lines.push(`# ${op.op === "dblclick" ? "Double-click" : "Click"} ${op.name || selector}. Native PAD action because the control has an id or name.`);
           lines.push(nativeClick(selector, { double: op.op === "dblclick", dialog }));
         } else {
           usedJs = true;
           const method = op.op === "dblclick" ? "dblclick" : "click";
+          lines.push(`# No id or name was captured for ${op.name || "this control"}. This uses page JavaScript as a last fallback.`);
+          lines.push("# QA team: replace this with a native PAD click on the recorded UI element.");
           lines.push(runJs(`${finderJs(op)}if(!hits.length)return "NOT_FOUND";hits[0].${method}();return "OK";`));
           lines.push(...requireJs(`Could not click ${op.name || "the control"}.`));
           if (dialog) notes.push(`Step ${index + 1} expected a browser dialog. Handle that dialog in PAD if the page shows one.`);
@@ -494,6 +536,8 @@ export function buildPadFlow(body, {
       if (op.op === "drag") {
         usedJs = true;
         pauseClick();
+        lines.push(`# Drag ${op.name || "the control"} to ${op.toName || "the target"}. This uses page JavaScript as a last fallback.`);
+        lines.push("# QA team: replace this with a recorded PAD drag if the page ignores it.");
         lines.push(runJs(`${finderJs(op)}if(!hits.length)return "NOT_FOUND";var src=hits[0];${finderJs({ role: op.toRole, name: op.toName, exact: true })}if(!hits.length)return "NOT_FOUND";var dst=hits[0];src.dispatchEvent(new DragEvent("dragstart",{bubbles:true}));dst.dispatchEvent(new DragEvent("drop",{bubbles:true}));return "OK";`));
         lines.push(...requireJs(`Could not drag ${op.name || "the control"}.`));
         notes.push(`Step ${index + 1} uses JavaScript drag and drop. If the page ignores it, record that drag in PAD.`);
@@ -502,6 +546,15 @@ export function buildPadFlow(body, {
       notes.push(`Step ${index + 1} has an action PAD conversion does not cover: ${op.op}.`);
       lines.push(`# Unsupported action: ${op.op}`);
     }
+    if (recordResults) {
+      const seen = (step.do || []).find(op => op.op === "see" && op.name);
+      lines.push("END");
+      lines.push("# Write ValidationStep, Navigation, Verification, TestResult, and DateModified to Excel.");
+      lines.push(`SET ValidationStep TO ${robinString(`Step ${stepOffset + index + 1}`)}`);
+      lines.push(`SET Navigation TO ${robinString(String(step.text || "").replace(/\r?\n/g, " "))}`);
+      lines.push(`SET Verification TO ${robinString(seen?.name || step.text || "")}`);
+      lines.push("CALL WriteToResultDataTable");
+    }
     lines.push("");
   }
 
@@ -509,13 +562,17 @@ export function buildPadFlow(body, {
     lines.push("# Checks after the last step");
     for (const op of body.after) {
       if (op.op === "see" && op.name) {
+        lines.push(`# Wait until the page shows the text ${op.name}.`);
         lines.push(`WAIT (WebAutomation.WaitForWebPageContent.WebPageToContainText BrowserInstance: Browser Text: ${robinString(op.name)}) FOR 60`);
       }
     }
     lines.push("");
   }
 
-  if (closeBrowser && launched) lines.push("WebAutomation.CloseWebBrowser BrowserInstance: Browser");
+  if (closeBrowser && launched) {
+    lines.push("# Close the browser that this flow opened.");
+    lines.push("WebAutomation.CloseWebBrowser BrowserInstance: Browser");
+  }
   if (usedJs) notes.push("Some steps use JavaScript on the page because they have a label and no id.");
   return { text: `${lines.join("\n").replace(/\n{3,}/g, "\n\n")}\n`, notes };
 }
@@ -649,9 +706,91 @@ function sharedHeader(name, params) {
     `# QABridge shared PAD flow ${name}`,
     "# Paste this body into a PAD subflow with this exact name.",
     `# Parameters: ${params.join(", ") || "none"}. The PBI flow sets them before CALL.`,
-    "# Sign-in values come from the caller. They are not stored in this file.",
+    "# UserID and Password are set at the top of Main. They are left blank for the QA team.",
     "",
   ];
+}
+
+function teamSetupLines() {
+  return [
+    "# Fill these before the first run. QABridge leaves them blank on purpose.",
+    "# Excel workbook that stores Pass or Fail for each step.",
+    `SET ExcelFilePath TO ${robinString("")}`,
+    "# Worksheet name inside that workbook. The sheet should already have the result columns.",
+    `SET ResultSheet TO ${robinString("Results")}`,
+    "# SQL Server connection string. Example shape: Provider=MSOLEDBSQL;Server=;Database=;Trusted_Connection=yes;",
+    `SET SqlConnectionString TO ${robinString("")}`,
+    "# Table that holds one row per test run. Replace DataTable with the real table name.",
+    `SET DataTable TO ${robinString("DataTable")}`,
+    "# Sign-in values. Leave blank here and type them in PAD, or replace these two lines.",
+    `SET UserID TO ${robinString("")}`,
+    `SET Password TO ${robinString("")}`,
+    "",
+    "# Open the Excel result workbook.",
+    `Excel.LaunchExcel.LaunchAndOpenUnderExistingProcess Path: ExcelFilePath UseMachineLocale: False Visible: True ReadOnly: False WriteProtectionPassword: ${robinString("")} ReadProtectionPassword: ${robinString("")} Instance=> ExcelInstance`,
+    "# Use the result worksheet.",
+    "Excel.SetActiveWorksheet.ActivateWorksheetByName Instance: ExcelInstance Name: ResultSheet",
+    "",
+    "# Open the SQL connection used to read test rows.",
+    "Database.Connect.ConnectSqlServer ConnectionString: SqlConnectionString Connection=> SQLConnection",
+    "",
+    "# Get the current date and time for DateModified.",
+    "DateTime.GetCurrentDateTime.Local DateTimeFormat: DateTime.DateTimeFormat.DateAndTime CurrentDateTime=> CurrentDateTime",
+    "# Convert that date to text.",
+    `Text.ConvertDateTimeToText.FromCustomDateTime CustomFormat: ${robinString("MM/dd/yyyy hh:mm:ss tt")} DateTime: CurrentDateTime Result=> CurrentDateTimeText`,
+    "",
+    "# Read every test row. If the table has no rows, the case will not run.",
+    "Database.ExecuteSqlStatement.Execute Connection: SQLConnection Statement: $'''SELECT * FROM [%DataTable%]''' Timeout: 30 Result=> TestData",
+    "",
+  ];
+}
+
+function readTestDataFlow(params) {
+  const lines = [
+    "# QABridge shared PAD flow ReadTestDataIntoVariables",
+    "# Paste this body into a PAD subflow with this exact name.",
+    "# Copy the current SQL row into variables before the case steps run.",
+    "",
+    "# Keep the current row so later steps can read its columns.",
+    "SET Row TO TestData[LoopIndex]",
+  ];
+  const names = [...new Set(params || [])].filter(name => !["StartUrl", "UserID", "Password", "UserId"].includes(name));
+  if (!names.length) {
+    lines.push("# QA team: add one Set variable for each column this case needs.");
+    lines.push("# Example: SET Amount TO Row['Amount']");
+  }
+  for (const name of names) {
+    lines.push(`# Read ${name} from the current SQL row. Rename the column if the table uses a different name.`);
+    lines.push(`SET ${name} TO Row[${robinString(name)}]`);
+  }
+  lines.push("");
+  return `${lines.join("\n")}\n`;
+}
+
+function writeResultFlow() {
+  return [
+    "# QABridge shared PAD flow WriteToResultDataTable",
+    "# Paste this body into a PAD subflow with this exact name.",
+    "# Write one Excel row: ValidationStep, Navigation, Verification, TestResult, DateModified.",
+    "",
+    "# Find the next empty row in column A.",
+    "Excel.GetFirstFreeRowOnColumn Instance: ExcelInstance Column: $'''A''' FirstFreeRowOnColumn=> ResultRow",
+    "# Write the step id.",
+    "Excel.WriteToExcel.WriteCell Instance: ExcelInstance Value: ValidationStep Column: $'''A''' Row: ResultRow",
+    "# Write the step text.",
+    "Excel.WriteToExcel.WriteCell Instance: ExcelInstance Value: Navigation Column: $'''B''' Row: ResultRow",
+    "# Write the expected result.",
+    "Excel.WriteToExcel.WriteCell Instance: ExcelInstance Value: Verification Column: $'''C''' Row: ResultRow",
+    "# Write Pass or Fail.",
+    "Excel.WriteToExcel.WriteCell Instance: ExcelInstance Value: TestResult Column: $'''D''' Row: ResultRow",
+    "# Write the date and time.",
+    "Excel.WriteToExcel.WriteCell Instance: ExcelInstance Value: CurrentDateTimeText Column: $'''E''' Row: ResultRow",
+    "",
+  ].join("\n");
+}
+
+function pbiSubflowName(id, part) {
+  return part > 1 ? `PBI${id}_${part}` : `PBI${id || "Case"}`;
 }
 
 function sharedParams(play) {
@@ -660,27 +799,21 @@ function sharedParams(play) {
   const opens = playHasOpen(play);
   const params = [];
   if (opens) params.push("StartUrl");
-  if (userEnv || passEnv) params.push("UserId", "Password");
+  if (userEnv || passEnv) params.push("UserID", "Password");
   return { userEnv, passEnv, opens, params, loginLike: Boolean(userEnv && passEnv) };
 }
 
 function emitCall(lines, item, start) {
-  if (item.userEnv) lines.push(...loadEnv(item.userEnv), "");
-  if (item.passEnv) lines.push(...loadEnv(item.passEnv), "");
-  if (item.opens && !item.values?.StartUrl) lines.push(`SET StartUrl TO ${robinString(start || "")}`);
-  if (item.userEnv || item.passEnv) {
-    if (!item.values?.UserId) lines.push(`SET UserId TO ${item.userEnv ? varName(item.userEnv) : "QA_USER_ID"}`);
-    if (!item.values?.Password) lines.push(`SET Password TO ${item.passEnv ? varName(item.passEnv) : "QA_PASSWORD"}`);
+  if (item.opens && !item.values?.StartUrl) {
+    lines.push("# Set the starting address used by the shared subflow.");
+    lines.push(`SET StartUrl TO ${robinString(start || "")}`);
   }
   for (const [name, value] of Object.entries(item.values || {})) {
-    const env = credentialValue(value);
-    if (env) {
-      lines.push(...loadEnv(env), "");
-      lines.push(`SET ${name} TO ${varName(env)}`);
-    } else {
-      lines.push(`SET ${name} TO ${robinString(value)}`);
-    }
+    if (name === "UserID" || name === "Password" || name === "UserId") continue;
+    lines.push(`# Set ${name} for the shared subflow.`);
+    lines.push(`SET ${name} TO ${robinString(value)}`);
   }
+  lines.push(`# Run the ${item.name} subflow.`);
   lines.push(`CALL ${item.name}`);
   lines.push("");
 }
@@ -744,7 +877,7 @@ export function buildPadBundle(body, { id = "", folder = "", pbiText = "" } = {}
     const info = sharedParams(rawSlice);
     const namedParams = [...new Set([...(params.length ? params : []), ...(saved?.params || []), ...blockSentences.flatMap(paramsIn), ...info.params])];
     if (!rawSlice.length && saved?.params?.includes("StartUrl")) info.opens = true;
-    if (!rawSlice.length && (saved?.params?.includes("UserId") || name === "SignIn")) {
+    if (!rawSlice.length && (saved?.params?.includes("UserID") || saved?.params?.includes("UserId") || name === "SignIn")) {
       info.userEnv = info.userEnv || "QA_USER_ID";
       info.passEnv = info.passEnv || "QA_PASSWORD";
     }
@@ -758,6 +891,7 @@ export function buildPadBundle(body, { id = "", folder = "", pbiText = "" } = {}
       startUrlVar: info.opens && !slice.some(step => (step.do || []).some(op => op.param === "StartUrl")),
       launchedAlready: !info.opens,
       includeAfter: false,
+      recordResults: true,
     });
     const item = {
       name: picked.name,
@@ -802,59 +936,153 @@ export function buildPadBundle(body, { id = "", folder = "", pbiText = "" } = {}
   if (login && !spanTaken(spans, login.from, login.to)) addSpan("SignIn", login);
   if (logout && !spanTaken(spans, logout.from, logout.to)) addSpan("SignOut", logout);
 
-  if (!shared.length) {
+  if (!play.length) {
     const built = buildPadFlow(body, { id });
     return { ...built, shared: [], main: built.text };
   }
 
+  const chunks = [];
+  let chunk = [];
+  let chunkStart = 0;
+  const flushChunk = () => {
+    if (!chunk.length) return;
+    chunks.push({ from: chunkStart, steps: chunk });
+    chunk = [];
+  };
+  const starts = spans.filter(span => span.insertOnly && span.from === 0);
+  for (let i = 0; i < play.length; i += 1) {
+    const span = spans.find(item => !item.insertOnly && item.from === i);
+    if (span) {
+      flushChunk();
+      i = span.to;
+      continue;
+    }
+    if (!chunk.length) chunkStart = i;
+    chunk.push(play[i]);
+  }
+  flushChunk();
+
+  const caseFlows = chunks.map((item, index) => {
+    const name = pbiSubflowName(id, index + 1);
+    const openedBefore = spans.some(span => span.opens && span.to < item.from);
+    const built = buildPadFlow(flowBody, {
+      play: item.steps,
+      header: [
+        `# QABridge PAD flow ${name}`,
+        "# Paste this body into a PAD subflow with this exact name.",
+        "# Each action has a comment so the QA team can replace it later.",
+        "",
+      ],
+      launchedAlready: openedBefore,
+      closeBrowser: false,
+      loadLoginEnv: false,
+      includeAfter: false,
+      recordResults: true,
+      stepOffset: item.from,
+    });
+    if (built.notes) notes.push(...built.notes);
+    return {
+      name,
+      kind: "Case",
+      fingerprint: "",
+      reused: false,
+      params: [],
+      text: built.text,
+      file: `${name}.robin`,
+      local: true,
+      from: item.from,
+    };
+  });
+
+  const paramNames = [...new Set(shared.flatMap(item => item.params || []))];
+  const helpers = [
+    {
+      name: "ReadTestDataIntoVariables",
+      kind: "Helper",
+      fingerprint: "helper",
+      reused: false,
+      params: paramNames,
+      text: readTestDataFlow(paramNames),
+      file: "ReadTestDataIntoVariables.robin",
+      local: true,
+    },
+    {
+      name: "WriteToResultDataTable",
+      kind: "Helper",
+      fingerprint: "helper",
+      reused: fileReady(dir, "WriteToResultDataTable", "WriteToResultDataTable.robin"),
+      params: [],
+      text: fileReady(dir, "WriteToResultDataTable", "WriteToResultDataTable.robin") ? null : writeResultFlow(),
+      file: "WriteToResultDataTable.robin",
+    },
+  ];
+
   const header = [
     `# QABridge Power Automate Desktop flow${id ? ` for PBI ${id}` : ""}`,
     "# Paste this main body into the Main workspace.",
-    "# Shared parts are separate files under common/. Paste each one into a subflow with the same name.",
-    "# If a shared file was already created for an earlier PBI, reuse it. Do not rebuild that subflow unless the sign-in page changed.",
+    "# Main sets the blank variables, loops the SQL rows, and calls the subflows.",
+    "# Paste each shared or case subflow before you paste Main.",
     ...shared.map(item => `# Uses ${item.file}${item.reused ? " (already generated)" : ""}.`),
+    ...caseFlows.map(item => `# Uses ${item.file}.`),
+    "# Uses ReadTestDataIntoVariables.robin.",
+    "# Uses WriteToResultDataTable.robin.",
     marks.defines.length || marks.reuses.length ? "# This PBI uses QABridge reusable markers." : "",
     "",
   ].filter((line, index, all) => line !== "" || all[index - 1] !== "");
 
-  const lines = [...header];
-  let launched = false;
-  const starts = spans.filter(span => span.insertOnly && span.from === 0);
-  for (const item of starts) {
-    emitCall(lines, item, start);
-    launched = launched || item.opens;
-  }
+  const lines = [...header, ...teamSetupLines()];
+  lines.push("# Run the case once for each SQL row.");
+  lines.push("LOOP LoopIndex FROM 0 TO TestData.RowsCount - 1 STEP 1");
+  lines.push("    # Copy this row into variables.");
+  lines.push("    CALL ReadTestDataIntoVariables");
+  lines.push("");
+  const callLines = [];
+  for (const item of starts) emitCall(callLines, item, start);
+  let caseIndex = 0;
   for (let i = 0; i < play.length; i += 1) {
     const span = spans.find(item => !item.insertOnly && item.from === i);
     if (span) {
-      emitCall(lines, span, start);
-      launched = true;
+      emitCall(callLines, span, start);
       i = span.to;
       continue;
     }
-    const built = emitMainStep(flowBody, play[i], launched, i);
-    if (built.text) lines.push(built.text.trimEnd(), "");
-    if (built.notes) notes.push(...built.notes);
-    launched = true;
+    const nextSpan = spans.find(item => !item.insertOnly && item.from > i);
+    const end = nextSpan ? nextSpan.from - 1 : play.length - 1;
+    const flow = caseFlows[caseIndex];
+    if (flow) {
+      callLines.push(`# Run the case steps in ${flow.name}.`);
+      callLines.push(`CALL ${flow.name}`);
+      callLines.push("");
+      caseIndex += 1;
+    }
+    i = end;
   }
-  for (const item of spans.filter(span => span.insertOnly && span.from !== 0)) {
-    emitCall(lines, item, start);
-    launched = true;
-  }
+  for (const item of spans.filter(span => span.insertOnly && span.from !== 0)) emitCall(callLines, item, start);
+  for (const line of callLines) lines.push(line ? `    ${line}` : "");
   if (Array.isArray(body?.after) && body.after.length) {
-    lines.push("# Checks after the last step");
+    lines.push("    # Checks after the last step");
     for (const op of body.after) {
       if (op.op === "see" && op.name) {
-        lines.push(`WAIT (WebAutomation.WaitForWebPageContent.WebPageToContainText BrowserInstance: Browser Text: ${robinString(op.name)}) FOR 60`);
+        lines.push(`    # Wait until the page shows the text ${op.name}.`);
+        lines.push(`    WAIT (WebAutomation.WaitForWebPageContent.WebPageToContainText BrowserInstance: Browser Text: ${robinString(op.name)}) FOR 60`);
       }
     }
-    lines.push("");
   }
-  if (launched) lines.push("WebAutomation.CloseWebBrowser BrowserInstance: Browser");
+  lines.push("END");
+  lines.push("");
+  lines.push("# Close the SQL connection.");
+  lines.push("Database.Close Connection: SQLConnection");
+  lines.push("# Save and close the Excel result workbook.");
+  lines.push("Excel.CloseExcel.CloseAndSave Instance: ExcelInstance");
+  if (start || spans.some(span => span.opens)) {
+    lines.push("# Close the browser that this flow opened.");
+    lines.push("WebAutomation.CloseWebBrowser BrowserInstance: Browser");
+  }
+
   return {
     text: `${lines.join("\n").replace(/\n{3,}/g, "\n\n")}\n`,
     notes,
-    shared,
+    shared: [...helpers, ...shared, ...caseFlows],
     main: true,
   };
 }
@@ -879,7 +1107,9 @@ export function writePadFlow(folder, secrets = []) {
   } catch { /* labels without a saved screen still convert */ }
   let pbiText = "";
   try { pbiText = fs.readFileSync(path.join(folder, "pbi.txt"), "utf8"); } catch { /* the writing standard is optional */ }
-  const built = buildPadBundle(withScreenIds(body, screens), { id: pbiId(folder), folder, pbiText });
+  let suggested = "";
+  try { suggested = fs.readFileSync(path.join(folder, "suggested-pbi.txt"), "utf8"); } catch { /* Copilot marks are optional */ }
+  const built = buildPadBundle(withScreenIds(body, screens), { id: pbiId(folder), folder, pbiText: [suggested, pbiText].filter(text => text.trim()).join("\n") });
   if (!built.text) {
     fs.rmSync(target, { force: true });
     return null;
@@ -891,8 +1121,10 @@ export function writePadFlow(folder, secrets = []) {
   const dir = commonDir(folder);
   for (const item of built.shared) {
     if (item.reused || !item.text) continue;
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, item.file), item.text);
+    const targetDir = item.local ? folder : dir;
+    fs.mkdirSync(targetDir, { recursive: true });
+    fs.writeFileSync(path.join(targetDir, item.file), item.text);
+    if (item.local) continue;
     fs.writeFileSync(path.join(dir, `${item.name}.json`), `${JSON.stringify({
       name: item.name,
       kind: item.kind,
@@ -905,7 +1137,7 @@ export function writePadFlow(folder, secrets = []) {
   fs.writeFileSync(target, built.text);
   const shared = built.shared.map(item => ({
     ...item,
-    path: path.join(dir, item.file),
+    path: path.join(item.local ? folder : dir, item.file),
   }));
   return { path: target, notes: built.notes, text: built.text, shared };
 }

@@ -8,6 +8,7 @@ import { omitMediaNames, scrubScript } from "./scrub.js";
 
 const KNOWN = new Set([
   FILES.pbi,
+  FILES.suggested,
   "description.txt",
   "description.html",
   "acceptance-criteria.txt",
@@ -36,7 +37,7 @@ function signInPlaceholder(name, folder) {
   return /^\d{1,15}$/.test(id) ? `\${${name}_${id}}` : `\${${name}}`;
 }
 
-export function writeHandoff(folder, secrets = [], journey = "", { draft = "" } = {}) {
+export function writeHandoff(folder, secrets = [], journey = "", { draft = "", suggested = "", shared = [] } = {}) {
   const { combined, description, acceptance } = readPbi(folder);
   const names = fs.readdirSync(folder);
   const screenFile = path.join(folder, FILES.screens);
@@ -61,6 +62,31 @@ export function writeHandoff(folder, secrets = [], journey = "", { draft = "" } 
   ];
   if (notes) {
     parts.push("", "## Extra notes", "", notes);
+  }
+  if (suggested) {
+    parts.push(
+      "",
+      "## Suggested PBI",
+      "",
+      "QABridge wrote this from the recording, in the writing standard. The work item above is the original.",
+      "Use the work item to fill a value only when it states that value. Do not invent a value.",
+      "Add an expected result only as a sentence from the work item.",
+      "Mark a reusable block with the step ids in Draft steps. A block is a run of steps another PBI can repeat, such as sign-in.",
+      "If that block is already listed under Shared blocks, use reuse. Otherwise use define.",
+      "Return those marks in blocks. Do not put markers in step text.",
+      "",
+      suggested.trim(),
+    );
+  }
+  if (draft) {
+    parts.push(
+      "",
+      "## Shared blocks",
+      "",
+      shared.length
+        ? shared.map(item => `- ${item.name}`).join("\n")
+        : "None saved yet. Mark a repeated run of steps as define.",
+    );
   }
   if (draft) {
     parts.push(
@@ -150,6 +176,7 @@ export function writeHandoff(folder, secrets = [], journey = "", { draft = "" } 
           addSteps: [{ after: "S1", text: "", reason: "" }],
           expectedResults: [{ text: "", source: "pbi", after: "S1" }],
           checks: [{ text: "", source: "pbi" }],
+          blocks: [{ name: "SignIn", action: "define", from: "S1", to: "S4" }],
           gaps: [],
         }
         : {
@@ -167,7 +194,7 @@ export function writeHandoff(folder, secrets = [], journey = "", { draft = "" } 
     "",
     "source is pbi or person. An expected result labeled pbi must be a sentence from the original work item above.",
     draft
-      ? "Give stepReview one entry per draft step. after in expectedResults is the step id after which the tester checks that result."
+      ? "Give stepReview one entry per draft step. after in expectedResults is the step id after which the tester checks that result. blocks is optional. Use [] when nothing should be shared."
       : "step is the number of the step after which the tester checks that result.",
     "",
   );

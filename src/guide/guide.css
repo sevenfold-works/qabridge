@@ -319,6 +319,10 @@ form { justify-content: flex-end; flex-wrap: wrap; margin-top: 18px; }
   li { gap: 3px; }
   .tools button { padding: 4px; }
 }
+@media (max-width: 640px) {
+  .flow-top { align-items: flex-start; }
+  .flow-title { width: 100%; }
+}
 @media (max-width: 460px) {
   #step-detail dl { grid-template-columns: 1fr; gap: 4px; }
   #cases summary small { display: block; float: none; }
@@ -375,3 +379,29 @@ body:not(.flow-mode) #flow { display: none; }
 #rec-live.paused h3::before { background: var(--dim); }
 #run-verdict.passed { color: var(--brand); font-weight: 600; }
 #run-verdict.failed { color: var(--error); font-weight: 600; }
+.tabs { display: grid; gap: 8px; margin-top: 4px; }
+.tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  padding: 3px;
+  background: var(--paper);
+}
+.tablist [role=tab] {
+  min-height: 32px;
+  padding: 5px 10px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--dim);
+  font-weight: 550;
+}
+.tablist [role=tab][aria-selected=true] {
+  color: var(--brand);
+  background: var(--tint);
+}
+.tabs [role=tabpanel] { padding: 2px 0 4px; }
+.tabs [role=tabpanel] label { margin-top: 0; }
