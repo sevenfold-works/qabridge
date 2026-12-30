@@ -52,8 +52,8 @@ QABridge writes Robin text, the same text PAD uses when you copy actions. You pa
 2. Install Google Chrome and the [Power Automate browser extension](https://learn.microsoft.com/en-us/power-automate/desktop-flows/install-browser-extensions) for Chrome.
 3. Build the test case, then **Approve**.
 4. Before the first PAD run, fill the blank variables at the top of Main:
-   - `ExcelFilePath` and `ResultSheet`
-   - `SqlConnectionString` and `DataTable`
+   - `ExcelFilePath`, `ResultSheet`, and `DataTable`
+   - `SqlConnectionString`
    - `UserID` and `Password`
    PAD does not read QABridge's `.env` file. Do not put a real password into a file you commit.
 5. If a step still needs a typed value, fill that value in the flow before you run it. A leftover `<value>` stops the flow.
@@ -63,7 +63,7 @@ QABridge writes Robin text, the same text PAD uses when you copy actions. You pa
 1. In the QABridge guide, choose **Copy PAD flow**. You can also open `pbi/pbi-<number>/<number>.robin` in Notepad and copy the whole file.
 2. Open Power Automate Desktop.
 3. Choose **New flow**. Give it a name, such as `PBI 123`.
-4. Create a subflow for every file the guide lists, including `SignIn`, `PBI123`, `ReadTestDataIntoVariables`, and `WriteToResultDataTable`. Paste each file into the subflow with that same name. Do this before you paste Main.
+4. Create a subflow for every file the guide lists, including `SignIn`, `PBI123`, and `ReadTestDataIntoVariables`. Paste each file into the subflow with that same name. Do this before you paste Main.
 5. Click the empty Main workspace in the designer.
 6. Paste with **Ctrl+V**, or right-click the workspace and choose **Paste**.
 7. Check that the actions appear as PAD blocks, not as one comment. Save the flow.
@@ -87,7 +87,7 @@ A PAD pass means that flow finished. It does not prove the business rule. Read `
 
 The flow uses native PAD browser actions: Populate text field, Press button, Click link, Set drop-down list value, Wait for web page content, If web page contains, and Get details of web page. Each UI element uses a CSS selector, including a label selector when the control has no id. Each action has a comment so the QA team can recapture the UI element in PAD. Drag and drop is left for the QA team to record in PAD.
 
-Main follows the usual QA shape: blank setup variables, a SQL loop, named subflows, and Pass or Fail written to Excel. The result sheet uses ValidationStep, Navigation, Verification, TestResult, and DateModified.
+Main follows the usual QA shape: blank setup variables, an Excel SQL loop, named subflows, and Pass or Fail written back with an UPDATE on the result sheet. Excel is opened with an ACE OLEDB SQL connection, not the Excel app. The result sheet uses ValidationStep, TestResult, and DateModified.
 
 ## Files for one PBI
 

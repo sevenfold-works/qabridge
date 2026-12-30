@@ -113,11 +113,11 @@ Each PBI is its own PAD flow. Reuse means the shared file stays the same, not th
 
 Main is meant to look like the QA team's flows:
 
-1. Blank variables: `ExcelFilePath`, `ResultSheet`, `SqlConnectionString`, `DataTable`, `UserID`, `Password`.
-2. Open Excel and SQL.
+1. Blank variables: `ExcelFilePath`, `ResultSheet`, `DataTable`, `SqlConnectionString`, `UserID`, `Password`.
+2. Open SQL connections for the Excel workbook and SQL Server.
 3. Read the date.
-4. `SELECT * FROM` the data table.
+4. `SELECT * FROM` the Excel data sheet.
 5. Loop each row.
-6. Call `ReadTestDataIntoVariables`, then the case subflows, then write Pass or Fail to Excel.
+6. Call `ReadTestDataIntoVariables`, then the case subflows, then `UPDATE` TestResult and DateModified on the Excel result sheet.
 
 Every action has a comment. Browser steps use native PAD actions. A control with no id uses a label selector such as `a:contains("Log Out")` or `input[value="Log In"]`. Recapture that UI element in PAD if the selector misses.

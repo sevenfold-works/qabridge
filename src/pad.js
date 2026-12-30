@@ -568,13 +568,10 @@ export function buildPadFlow(body, {
       lines.push(`# Unsupported action: ${op.op}`);
     }
     if (recordResults) {
-      const seen = (step.do || []).find(op => op.op === "see" && op.name);
       lines.push("END");
-      lines.push("# Write ValidationStep, Navigation, Verification, TestResult, and DateModified to Excel.");
-      lines.push(`SET ValidationStep TO ${robinString(`Step ${stepOffset + index + 1}`)}`);
-      lines.push(`SET Navigation TO ${robinString(String(step.text || "").replace(/\r?\n/g, " "))}`);
-      lines.push(`SET Verification TO ${robinString(seen?.name || step.text || "")}`);
-      lines.push("CALL WriteToResultDataTable");
+      lines.push("# Update TestResult and DateModified on the Excel result sheet.");
+      lines.push(`SET ValidationStep TO ${robinString(`Step${stepOffset + index + 1}`)}`);
+      lines.push(updateResultStatement());
     }
     lines.push("");
   }
@@ -731,36 +728,39 @@ function sharedHeader(name, params) {
   ];
 }
 
+function updateResultStatement() {
+  return "Database.ExecuteSqlStatement.Execute Connection: ExcelConnection Statement: $'''UPDATE [%ResultSheet%] SET [TestResult] = \\'%TestResult%\\', [DateModified] = Now() WHERE [ValidationStep] = \\'%ValidationStep%\\'''' Timeout: 30 Result=> QueryResult";
+}
+
 function teamSetupLines() {
   return [
     "# Fill these before the first run. QABridge leaves them blank on purpose.",
-    "# Excel workbook that stores Pass or Fail for each step.",
+    "# Excel workbook that holds the test rows and the result sheet.",
     `SET ExcelFilePath TO ${robinString("")}`,
-    "# Worksheet name inside that workbook. The sheet should already have the result columns.",
-    `SET ResultSheet TO ${robinString("Results")}`,
+    "# Result sheet name. Keep the $ at the end. The sheet should already have ValidationStep, TestResult, and DateModified.",
+    `SET ResultSheet TO ${robinString("Results$")}`,
+    "# Test-data sheet name. Keep the $ at the end. Replace DataTable$ with the real sheet name.",
+    `SET DataTable TO ${robinString("DataTable$")}`,
     "# SQL Server connection string. Example shape: Provider=MSOLEDBSQL;Server=;Database=;Trusted_Connection=yes;",
     `SET SqlConnectionString TO ${robinString("")}`,
-    "# Table that holds one row per test run. Replace DataTable with the real table name.",
-    `SET DataTable TO ${robinString("DataTable")}`,
     "# Sign-in values. Leave blank here and type them in PAD, or replace these two lines.",
     `SET UserID TO ${robinString("")}`,
     `SET Password TO ${robinString("")}`,
     "",
-    "# Open the Excel result workbook.",
-    `Excel.LaunchExcel.LaunchAndOpenUnderExistingProcess Path: ExcelFilePath UseMachineLocale: False Visible: True ReadOnly: False WriteProtectionPassword: ${robinString("")} ReadProtectionPassword: ${robinString("")} Instance=> ExcelInstance`,
-    "# Use the result worksheet.",
-    "Excel.SetActiveWorksheet.ActivateWorksheetByName Instance: ExcelInstance Name: ResultSheet",
+    "# Open SQL connection to the Excel workbook with the ACE OLEDB provider.",
+    "SET ExcelConnectionString TO $'''Provider=Microsoft.ACE.OLEDB.12.0;Data Source=%ExcelFilePath%;Extended Properties=\"Excel 12.0 Xml;HDR=YES\";'''",
+    "Database.Connect.Connect ConnectionString: ExcelConnectionString Connection=> ExcelConnection",
     "",
-    "# Open the SQL connection used to read test rows.",
-    "Database.Connect.ConnectSqlServer ConnectionString: SqlConnectionString Connection=> SQLConnection",
+    "# Open SQL connection to SQL Server.",
+    "Database.Connect.Connect ConnectionString: SqlConnectionString Connection=> SQLConnection",
     "",
     "# Get the current date and time for DateModified.",
     "DateTime.GetCurrentDateTime.Local DateTimeFormat: DateTime.DateTimeFormat.DateAndTime CurrentDateTime=> CurrentDateTime",
     "# Convert that date to text.",
     `Text.ConvertDateTimeToText.FromCustomDateTime CustomFormat: ${robinString("MM/dd/yyyy hh:mm:ss tt")} DateTime: CurrentDateTime Result=> CurrentDateTimeText`,
     "",
-    "# Read every test row. If the table has no rows, the case will not run.",
-    "Database.ExecuteSqlStatement.Execute Connection: SQLConnection Statement: $'''SELECT * FROM [%DataTable%]''' Timeout: 30 Result=> TestData",
+    "# Read every test row from the Excel data sheet. If the sheet has no rows, the case will not run.",
+    "Database.ExecuteSqlStatement.Execute Connection: ExcelConnection Statement: $'''SELECT * FROM [%DataTable%]''' Timeout: 30 Result=> TestData",
     "",
   ];
 }
@@ -769,7 +769,7 @@ function readTestDataFlow(params) {
   const lines = [
     "# QABridge shared PAD flow ReadTestDataIntoVariables",
     "# Paste this body into a PAD subflow with this exact name.",
-    "# Copy the current SQL row into variables before the case steps run.",
+    "# Copy the current Excel data row into variables before the case steps run.",
     "",
     "# Keep the current row so later steps can read its columns.",
     "SET Row TO TestData[LoopIndex]",
@@ -780,33 +780,11 @@ function readTestDataFlow(params) {
     lines.push("# Example: SET Amount TO Row['Amount']");
   }
   for (const name of names) {
-    lines.push(`# Read ${name} from the current SQL row. Rename the column if the table uses a different name.`);
+    lines.push(`# Read ${name} from the current Excel row. Rename the column if the sheet uses a different name.`);
     lines.push(`SET ${name} TO Row[${robinString(name)}]`);
   }
   lines.push("");
   return `${lines.join("\n")}\n`;
-}
-
-function writeResultFlow() {
-  return [
-    "# QABridge shared PAD flow WriteToResultDataTable",
-    "# Paste this body into a PAD subflow with this exact name.",
-    "# Write one Excel row: ValidationStep, Navigation, Verification, TestResult, DateModified.",
-    "",
-    "# Find the next empty row in column A.",
-    "Excel.GetFirstFreeRowOnColumn Instance: ExcelInstance Column: $'''A''' FirstFreeRowOnColumn=> ResultRow",
-    "# Write the step id.",
-    "Excel.WriteToExcel.WriteCell Instance: ExcelInstance Value: ValidationStep Column: $'''A''' Row: ResultRow",
-    "# Write the step text.",
-    "Excel.WriteToExcel.WriteCell Instance: ExcelInstance Value: Navigation Column: $'''B''' Row: ResultRow",
-    "# Write the expected result.",
-    "Excel.WriteToExcel.WriteCell Instance: ExcelInstance Value: Verification Column: $'''C''' Row: ResultRow",
-    "# Write Pass or Fail.",
-    "Excel.WriteToExcel.WriteCell Instance: ExcelInstance Value: TestResult Column: $'''D''' Row: ResultRow",
-    "# Write the date and time.",
-    "Excel.WriteToExcel.WriteCell Instance: ExcelInstance Value: CurrentDateTimeText Column: $'''E''' Row: ResultRow",
-    "",
-  ].join("\n");
 }
 
 function pbiSubflowName(id, part) {
@@ -912,6 +890,7 @@ export function buildPadBundle(body, { id = "", folder = "", pbiText = "" } = {}
       launchedAlready: !info.opens,
       includeAfter: false,
       recordResults: true,
+      stepOffset: from,
     });
     const item = {
       name: picked.name,
@@ -1026,32 +1005,22 @@ export function buildPadBundle(body, { id = "", folder = "", pbiText = "" } = {}
       file: "ReadTestDataIntoVariables.robin",
       local: true,
     },
-    {
-      name: "WriteToResultDataTable",
-      kind: "Helper",
-      fingerprint: "helper",
-      reused: fileReady(dir, "WriteToResultDataTable", "WriteToResultDataTable.robin"),
-      params: [],
-      text: fileReady(dir, "WriteToResultDataTable", "WriteToResultDataTable.robin") ? null : writeResultFlow(),
-      file: "WriteToResultDataTable.robin",
-    },
   ];
 
   const header = [
     `# QABridge Power Automate Desktop flow${id ? ` for PBI ${id}` : ""}`,
     "# Paste this main body into the Main workspace.",
-    "# Main sets the blank variables, loops the SQL rows, and calls the subflows.",
+    "# Main sets the blank variables, loops the Excel data rows, and calls the subflows.",
     "# Paste each shared or case subflow before you paste Main.",
     ...shared.map(item => `# Uses ${item.file}${item.reused ? " (already generated)" : ""}.`),
     ...caseFlows.map(item => `# Uses ${item.file}.`),
     "# Uses ReadTestDataIntoVariables.robin.",
-    "# Uses WriteToResultDataTable.robin.",
     marks.defines.length || marks.reuses.length ? "# This PBI uses QABridge reusable markers." : "",
     "",
   ].filter((line, index, all) => line !== "" || all[index - 1] !== "");
 
   const lines = [...header, ...teamSetupLines()];
-  lines.push("# Run the case once for each SQL row.");
+  lines.push("# Run the case once for each Excel data row.");
   lines.push("LOOP LoopIndex FROM 0 TO TestData.RowsCount - 1 STEP 1");
   lines.push("    # Copy this row into variables.");
   lines.push("    CALL ReadTestDataIntoVariables");
@@ -1090,10 +1059,10 @@ export function buildPadBundle(body, { id = "", folder = "", pbiText = "" } = {}
   }
   lines.push("END");
   lines.push("");
-  lines.push("# Close the SQL connection.");
+  lines.push("# Close the SQL Server connection.");
   lines.push("Database.Close Connection: SQLConnection");
-  lines.push("# Save and close the Excel result workbook.");
-  lines.push("Excel.CloseExcel.CloseAndSave Instance: ExcelInstance");
+  lines.push("# Close the Excel SQL connection.");
+  lines.push("Database.Close Connection: ExcelConnection");
   if (start || spans.some(span => span.opens)) {
     lines.push("# Close the browser that this flow opened.");
     lines.push("WebAutomation.CloseWebBrowser BrowserInstance: Browser");

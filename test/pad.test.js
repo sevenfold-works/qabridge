@@ -138,17 +138,22 @@ test("writePadFlow saves a robin file and keeps secrets out", () => {
   assert.match(text, /SET UserID TO \$''''''/);
   assert.match(text, /SET Password TO \$''''''/);
   assert.match(text, /SET ExcelFilePath TO \$''''''/);
-  assert.doesNotMatch(text, /super-secret-value/);
+  assert.match(text, /Provider=Microsoft\.ACE\.OLEDB\.12\.0;Data Source=%ExcelFilePath%/);
+  assert.match(text, /Database\.Connect\.Connect ConnectionString: ExcelConnectionString Connection=> ExcelConnection/);
+  assert.match(text, /SELECT \* FROM \[%DataTable%\]/);
+  assert.match(text, /Connection: ExcelConnection Statement: \$'''SELECT/);
+  assert.match(text, /Database\.Close Connection: ExcelConnection/);
+  assert.doesNotMatch(text, /Excel\.LaunchExcel|Excel\.WriteToExcel|Excel\.CloseExcel|WriteToResultDataTable|super-secret-value/);
   const shared = fs.readFileSync(path.join(path.dirname(folder), "common", "SignIn.robin"), "utf8");
   assert.match(shared, /LaunchChrome/);
   assert.match(shared, /Text: UserID/);
   assert.match(shared, /Populate text field on web page/);
   assert.match(shared, /PressButton\.PressButton/);
   assert.match(shared, /GetDetailsOfWebPage .* DetailsType: WebAutomation\.DetailsType\.Text Details=> PageText/);
-  assert.doesNotMatch(shared, /ExecuteJavascript|super-secret-value|qb12926a|bridge12926/);
-  const results = fs.readFileSync(path.join(path.dirname(folder), "common", "WriteToResultDataTable.robin"), "utf8");
-  assert.match(results, /Excel\.WriteToExcel\.WriteCell .* ValidationStep/);
-  assert.match(results, /TestResult/);
+  assert.match(shared, /UPDATE \[%ResultSheet%\] SET \[TestResult\] = \\'%TestResult%\\'/);
+  assert.match(shared, /WHERE \[ValidationStep\] = \\'%ValidationStep%\\'/);
+  assert.doesNotMatch(shared, /ExecuteJavascript|WriteToResultDataTable|Excel\.WriteToExcel|super-secret-value|qb12926a|bridge12926/);
+  assert.equal(fs.existsSync(path.join(path.dirname(folder), "common", "WriteToResultDataTable.robin")), false);
 });
 
 test("a later PBI reuses the same shared login instead of writing it again", () => {
@@ -172,6 +177,9 @@ test("a later PBI reuses the same shared login instead of writing it again", () 
   assert.match(written.text, /already generated/);
   assert.match(written.text, /CALL SignOut/);
   assert.doesNotMatch(written.text, /PopulateTextField/);
+  const signOut = fs.readFileSync(path.join(parent, "common", "SignOut.robin"), "utf8");
+  assert.match(signOut, /SET ValidationStep TO \$'''Step7'''/);
+  assert.doesNotMatch(signOut, /SET ValidationStep TO \$'''Step1'''/);
   assert.ok(fs.existsSync(path.join(parent, "common", "SignOut.robin")));
 });
 
