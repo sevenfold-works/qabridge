@@ -2,6 +2,8 @@
 
 Write the work item as numbered actions a tester can follow. QABridge matches those actions to the recording. It does not invent a screen it never saw.
 
+You can still paste the work item as it is. After you create the handoff, QABridge also writes a suggested PBI from the recording, in this standard. The original work item stays in the handoff so Copilot can fill values and expected results from it. Copilot marks reusable blocks. QABridge then writes those marks into `suggested-pbi.txt` and uses them when it builds the scripts.
+
 ## What to write
 
 1. Put the starting address on its own line.
@@ -106,3 +108,16 @@ PAD cannot paste a call to another desktop flow until that flow already has an i
 5. If a later PBI uses the same shared file, paste that same shared file again into the new PAD flow. Do not edit login by hand unless the sign-in page changed.
 
 Each PBI is its own PAD flow. Reuse means the shared file stays the same, not that two PBIs share one running PAD window.
+
+## What the generated PAD flow looks like
+
+Main is meant to look like the QA team's flows:
+
+1. Blank variables: `ExcelFilePath`, `ResultSheet`, `SqlConnectionString`, `DataTable`, `UserID`, `Password`.
+2. Open Excel and SQL.
+3. Read the date.
+4. `SELECT * FROM` the data table.
+5. Loop each row.
+6. Call `ReadTestDataIntoVariables`, then the case subflows, then write Pass or Fail to Excel.
+
+Every action has a comment. If a control has no id or name, the flow uses JavaScript only as a last fallback and says so in the comment. Replace that with a recorded PAD UI element when you can.

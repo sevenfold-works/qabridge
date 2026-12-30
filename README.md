@@ -31,7 +31,7 @@ The guide opens in a browser window. Leave that window open while you work.
 
 1. **Record.** Enter a starting address and a short note if you want them, then choose **Start recording**. A separate browser window opens with a fresh profile. Use the application as you normally would, including Back and new tabs. **Pause** when you need to. Close that window or choose **Stop recording** when you are done. The recording keeps page addresses without parameters, headings, and the names of buttons, links, and fields. It also keeps hover, keyboard keys such as Enter and Escape, double-click, drag, and browser dialogs. Typed values, passwords, and cookies are not saved. Recordings stay in `recordings/` on this computer. You can record before you have a PBI number, and one recording can be used for more than one PBI.
 2. **Paste the PBI.** Enter the number and the whole work item, then choose **Continue**. Tick the recordings to use. To change text that is already saved, choose **Edit PBI text**. For wording that builds cleanly, see [Writing a PBI](writing-pbis.md).
-3. **Create the handoff.** Screens on the PBI's site are already ticked. Untick pages that are not part of the test, such as an unrelated email page. **Create handoff.md** writes numbered draft steps from the recording. Read it, choose **Copy handoff**, and paste it into Copilot. Paste Copilot's JSON reply back and choose **Read reply**. Copilot marks steps to leave out, can suggest a missing step, and places each expected result after a step. It does not replace your list.
+3. **Create the handoff.** Screens on the PBI's site are already ticked. Untick pages that are not part of the test, such as an unrelated email page. **Create handoff.md** writes numbered draft steps from the recording, and a suggested PBI in the writing standard. The original work item stays in the handoff. Read it, choose **Copy handoff**, and paste it into Copilot. Paste Copilot's JSON reply back and choose **Read reply**. Copilot marks steps to leave out, can suggest a missing step, places each expected result after a step, and marks reusable blocks. It does not replace your list.
 4. **Review.** Untick, move, edit, or add steps. You own the final list. **Save review document** writes `review.docx` with STEP ids. Edit that file, then **Upload edited document**. Build and approve again after an upload. **+** adds a blank step under that row. The copy button repeats the step under it. You can drag a step by the grip. **Select all** and **Deselect all** tick or clear the list. A step that says `Wait for 5 seconds.` pauses there. The pause before each click starts at 500 milliseconds. Set it to 0 to turn that pause off. Where the work item states the exact text to type, that text replaces `<value>`. If a step still says `<value>`, type the test value yourself. A heading the recording showed can be ticked. That tick becomes a check in the test. **Build test case** writes the manual case, the Azure DevOps CSV, and `steps.json`. Each kept step in that file has the action to run. The Playwright script only runs those steps. Expected results must quote the work item or be a sentence you wrote. Anything else is listed under Gaps. If a control name is wrong, edit the action in `steps.json`. If you change the step sentence, build again. Choose **Approve** when the case and the steps are the ones you want to run.
 5. **Run.** **Run test** runs the approved steps. If you change the steps, `steps.json`, or the case, approve again. A sentence change still needs a build first. **Next PBI** clears the form so you can paste another work item. The PBI you just finished stays saved. You do not need to close the window or run `npm start` again.
 6. **Power Automate Desktop.** After you approve, **Copy PAD flow** copies a desktop flow. Follow [Power Automate Desktop](#power-automate-desktop) to paste it on Windows.
@@ -51,10 +51,11 @@ QABridge writes Robin text, the same text PAD uses when you copy actions. You pa
 1. Use a Windows computer with Power Automate Desktop installed.
 2. Install Google Chrome and the [Power Automate browser extension](https://learn.microsoft.com/en-us/power-automate/desktop-flows/install-browser-extensions) for Chrome.
 3. Build the test case, then **Approve**.
-4. If the case signs in, set Windows environment variables. PAD does not read QABridge's `.env` file.
-   - Prefer the PBI names, such as `QA_USER_ID_123` and `QA_PASSWORD_123`.
-   - If those are empty, the flow uses `QA_USER_ID` and `QA_PASSWORD`.
-   - In PowerShell you can set a user variable with `setx QA_USER_ID_123 "your-user"`. Close PAD and open it again after `setx`, so the new values are visible.
+4. Before the first PAD run, fill the blank variables at the top of Main:
+   - `ExcelFilePath` and `ResultSheet`
+   - `SqlConnectionString` and `DataTable`
+   - `UserID` and `Password`
+   PAD does not read QABridge's `.env` file. Do not put a real password into a file you commit.
 5. If a step still needs a typed value, fill that value in the flow before you run it. A leftover `<value>` stops the flow.
 
 ### Paste the flow
@@ -62,7 +63,7 @@ QABridge writes Robin text, the same text PAD uses when you copy actions. You pa
 1. In the QABridge guide, choose **Copy PAD flow**. You can also open `pbi/pbi-<number>/<number>.robin` in Notepad and copy the whole file.
 2. Open Power Automate Desktop.
 3. Choose **New flow**. Give it a name, such as `PBI 123`.
-4. If the guide lists a shared file, such as `common/SignIn.robin`, create a subflow with that same name and paste the shared file into the subflow. Do this before you paste Main.
+4. Create a subflow for every file the guide lists, including `SignIn`, `PBI123`, `ReadTestDataIntoVariables`, and `WriteToResultDataTable`. Paste each file into the subflow with that same name. Do this before you paste Main.
 5. Click the empty Main workspace in the designer.
 6. Paste with **Ctrl+V**, or right-click the workspace and choose **Paste**.
 7. Check that the actions appear as PAD blocks, not as one comment. Save the flow.
@@ -84,7 +85,9 @@ Copy the whole file, comments included. PAD keeps the comments and turns each ac
 
 A PAD pass means that flow finished. It does not prove the business rule. Read `case.md` for gaps.
 
-The flow uses native PAD browser actions when a control has an id or name. It uses JavaScript on the page only when a step has a label and no id. Drag and drop also uses JavaScript. If a page ignores that drag, record the drag in PAD.
+The flow uses native PAD browser actions when a control has an id or name. It uses JavaScript on the page only when a step has a label and no id. Each action has a comment so the QA team can replace it. Drag and drop also uses JavaScript. If a page ignores that drag, record the drag in PAD.
+
+Main follows the usual QA shape: blank setup variables, a SQL loop, named subflows, and Pass or Fail written to Excel. The result sheet uses ValidationStep, Navigation, Verification, TestResult, and DateModified.
 
 ## Files for one PBI
 
@@ -93,6 +96,7 @@ The folder is `pbi/pbi-<number>/`.
 | File | What it is |
 | --- | --- |
 | `pbi.txt` | The work item you pasted |
+| `suggested-pbi.txt` | The suggested PBI, with reusable marks after Copilot replies |
 | `screens.json` | Controls captured from the recording |
 | `handoff.md` | The only file you give to Copilot |
 | `copilot-reply.json` | Copilot's reply, which you paste back |

@@ -2,6 +2,7 @@ import path from "node:path";
 
 export const FILES = {
   pbi: "pbi.txt",
+  suggested: "suggested-pbi.txt",
   plan: "screen-plan.json",
   clicks: "clicks.spec.ts",
   screens: "screens.json",

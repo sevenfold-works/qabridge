@@ -177,10 +177,17 @@ try {
   const folder = path.join(cwd, "pbi", "pbi-9100");
   const handoff = fs.readFileSync(path.join(folder, "handoff.md"), "utf8");
   assert.match(handoff, /## Draft steps/);
+  assert.match(handoff, /## Suggested PBI/);
+  assert.match(handoff, /## Shared blocks/);
   assert.match(handoff, /Recording 2:/);
   assert.match(handoff, /S\d+\. Enter \$\{QA_PASSWORD_9100\} in Password \[password\]\./);
   assert.match(handoff, /"stepReview"/);
+  assert.match(handoff, /"blocks"/);
   assert.doesNotMatch(handoff, /help\.htm|heading "Help center"|omit-|session=|localhost/);
+  assert.equal(fs.readFileSync(path.join(folder, "pbi.txt"), "utf8").trim(), pbi.trim());
+  assert.match(fs.readFileSync(path.join(folder, "suggested-pbi.txt"), "utf8"), /Enter \$\{QA_PASSWORD_9100\} in Password \[password\]\./);
+  await guide.click("#tab-handoff-suggested");
+  assert.match(await guide.innerText("#suggested-pbi"), /Enter \$\{QA_PASSWORD_9100\} in Password \[password\]\./);
   assert.ok(await guide.isDisabled("#handoff-copy"));
 
   // The reply Copilot would give: drop the help click, add the missing Back, place expected results.
@@ -204,11 +211,27 @@ try {
       { text: "The listing shows four applications.", source: "pbi" },
     ],
     checks: [],
+    blocks: [
+      {
+        name: "SignIn",
+        action: "define",
+        from: draft.find(step => /^Open /.test(step.text))?.id ?? idOf("Click the Sign in button [signin]."),
+        to: draft.find(step => /Sign in button/.test(step.text))?.id ?? assert.fail(`no sign-in click: ${draft.map(s => s.text)}`),
+      },
+      {
+        name: "SignOut",
+        action: "define",
+        from: draft.find(step => /Sign out/.test(step.text))?.id ?? assert.fail(`no sign-out: ${draft.map(s => s.text)}`),
+        to: draft.find(step => /Sign out/.test(step.text))?.id ?? assert.fail(`no sign-out: ${draft.map(s => s.text)}`),
+      },
+    ],
     gaps: ["The PBI does not say which user account to use."],
   };
   await guide.fill("#flow-reply", `Here is the JSON:\n\`\`\`json\n${JSON.stringify(reply)}\n\`\`\``);
   await guide.click("#flow-read");
   await guide.locator("#flow-steps li").first().waitFor();
+  assert.match(fs.readFileSync(path.join(folder, "suggested-pbi.txt"), "utf8"), /\[\[QABridge:Define SignIn\]\]/);
+  assert.equal(fs.readFileSync(path.join(folder, "pbi.txt"), "utf8").trim(), pbi.trim());
   assert.ok(await guide.isHidden("#review-output"), "nothing built before the tester reviews");
   const help = guide.locator("#flow-steps li").filter({ hasText: "Help is not part of the work item." });
   assert.equal(await help.locator(".row input[type=checkbox]").isChecked(), false, "Copilot's removal is shown unticked");
@@ -268,7 +291,8 @@ try {
   await guide.locator("#step-pad").waitFor();
   const pad = await guide.textContent("#flow-pad");
   assert.match(pad, /CALL SignIn/);
-  assert.match(pad, /QA_USER_ID/);
+  assert.match(pad, /LOOP LoopIndex FROM 0 TO TestData\.RowsCount - 1 STEP 1/);
+  assert.match(pad, /SET UserID TO/);
   assert.doesNotMatch(pad, /qa-user|qa-pass/);
   assert.ok(fs.existsSync(path.join(folder, "9100.robin")));
   assert.ok(fs.existsSync(path.join(cwd, "common", "SignIn.robin")));

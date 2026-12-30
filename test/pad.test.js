@@ -104,8 +104,11 @@ test("a unique screen id turns a labeled click into a native PAD click", () => {
     }],
   }, null, 2)}\n`);
   const written = writePadFlow(folder);
-  assert.match(written.text, /WebAutomation\.Click\.Click .* Control: \$'''\[id="save"\]'''/);
-  assert.doesNotMatch(written.text, /ExecuteJavascript/);
+  const subflow = fs.readFileSync(path.join(folder, "PBI55.robin"), "utf8");
+  assert.match(written.text, /CALL PBI55/);
+  assert.match(subflow, /WebAutomation\.Click\.Click .* Control: \$'''\[id="save"\]'''/);
+  assert.match(subflow, /# Click Save/);
+  assert.doesNotMatch(subflow, /ExecuteJavascript/);
 });
 
 test("close-tab steps stay in the PAD flow without an unsupported action", () => {
@@ -129,11 +132,19 @@ test("writePadFlow saves a robin file and keeps secrets out", () => {
   const text = fs.readFileSync(file, "utf8");
   assert.match(text, /PBI 12926/);
   assert.match(text, /CALL SignIn/);
+  assert.match(text, /LOOP LoopIndex FROM 0 TO TestData\.RowsCount - 1 STEP 1/);
+  assert.match(text, /SET UserID TO \$''''''/);
+  assert.match(text, /SET Password TO \$''''''/);
+  assert.match(text, /SET ExcelFilePath TO \$''''''/);
   assert.doesNotMatch(text, /super-secret-value/);
   const shared = fs.readFileSync(path.join(path.dirname(folder), "common", "SignIn.robin"), "utf8");
   assert.match(shared, /LaunchChrome/);
-  assert.match(shared, /Text: UserId/);
+  assert.match(shared, /Text: UserID/);
+  assert.match(shared, /# Type into/);
   assert.doesNotMatch(shared, /super-secret-value|qb12926a|bridge12926/);
+  const results = fs.readFileSync(path.join(path.dirname(folder), "common", "WriteToResultDataTable.robin"), "utf8");
+  assert.match(results, /Excel\.WriteToExcel\.WriteCell .* ValidationStep/);
+  assert.match(results, /TestResult/);
 });
 
 test("a later PBI reuses the same shared login instead of writing it again", () => {
@@ -244,6 +255,8 @@ Click the Transfer button.
   assert.match(written.text, /SET Amount TO \$'''250'''/);
   assert.match(written.text, /CALL Transfer/);
   assert.doesNotMatch(written.text, /PopulateTextField/);
+  const reader = fs.readFileSync(path.join(second, "ReadTestDataIntoVariables.robin"), "utf8");
+  assert.match(reader, /SET Amount TO Row/);
 });
 
 test("a later PBI can reuse a named block with a QABridge marker", () => {

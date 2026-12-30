@@ -134,6 +134,7 @@ function draw(state) {
     show("step-handoff");
     el("handoff-path").textContent = `Saved as ${state.handoffPath}.`;
     el("handoff-text").textContent = state.handoff;
+    el("suggested-pbi").textContent = state.suggested || "";
     el("handoff-consent").checked = false;
     el("handoff-copy").disabled = true;
     el("handoff-copy").textContent = "Copy handoff";
@@ -642,6 +643,39 @@ el("open-run-values-run").onclick = () => perform(openRunValues);
 
 el("open-planner").onclick = () => document.body.classList.remove("flow-mode");
 el("close-planner").onclick = () => document.body.classList.add("flow-mode");
+
+function bindTabs() {
+  for (const tabs of document.querySelectorAll(".tabs")) {
+    const list = tabs.querySelector("[role=tablist]");
+    const buttons = [...list.querySelectorAll("[role=tab]")];
+    const showTab = (button, open) => {
+      for (const tab of buttons) {
+        const selected = open && tab === button;
+        tab.setAttribute("aria-selected", selected ? "true" : "false");
+        el(tab.getAttribute("aria-controls")).hidden = !selected;
+      }
+    };
+    list.addEventListener("click", event => {
+      const button = event.target.closest("[role=tab]");
+      if (!button || !list.contains(button)) return;
+      showTab(button, button.getAttribute("aria-selected") !== "true");
+    });
+    list.addEventListener("keydown", event => {
+      const index = buttons.indexOf(document.activeElement);
+      if (index < 0) return;
+      let next = index;
+      if (event.key === "ArrowRight") next = (index + 1) % buttons.length;
+      else if (event.key === "ArrowLeft") next = (index - 1 + buttons.length) % buttons.length;
+      else if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = buttons.length - 1;
+      else return;
+      event.preventDefault();
+      buttons[next].focus();
+      showTab(buttons[next], true);
+    });
+  }
+}
+bindTabs();
 
 loadRecordings().catch(error => { el("flow-error").textContent = error.message; });
 // A reloaded page must pick up a recording that is still open.

@@ -8,6 +8,7 @@ import { readPbi } from "../folder.js";
 import { writeHandoff } from "../handoff.js";
 import { commonDir, csvFileName, FILES, parsePbiNumber, pbiId, pbiPath, robinFileName, specFileName } from "../paths.js";
 import { writePadFlow } from "../pad.js";
+import { cleanBlocks, listSharedBlocks, markedPbiText, readSuggestedPbi, suggestedPbiText, writeSuggestedPbi } from "../suggested-pbi.js";
 import { stepMarks } from "../progress.js";
 import { saveRun } from "../run.js";
 import { ScreenError } from "../screens.js";
@@ -159,21 +160,22 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
     }
     const robinText = read(robin);
     const sharedDir = commonDir(folder);
-    const padShared = robinText && fs.existsSync(sharedDir)
-      ? fs.readdirSync(sharedDir)
-        .filter(name => name.endsWith(".robin") && new RegExp(`CALL ${name.slice(0, -6)}(?:\\s|$)`).test(robinText))
-        .map(name => ({
-          name: name.slice(0, -6),
-          path: path.relative(cwd, path.join(sharedDir, name)),
-          reused: /already generated/.test(robinText) && robinText.includes(`Uses ${name} (already generated)`),
-        }))
-      : [];
+    const robinCalls = name => robinText && new RegExp(`CALL ${name.slice(0, -6)}(?:\\s|$)`).test(robinText);
+    const listRobin = (dir, reusedOk) => !robinText || !fs.existsSync(dir) ? [] : fs.readdirSync(dir)
+      .filter(name => name.endsWith(".robin") && robinCalls(name))
+      .map(name => ({
+        name: name.slice(0, -6),
+        path: path.relative(cwd, path.join(dir, name)),
+        reused: reusedOk && /already generated/.test(robinText) && robinText.includes(`Uses ${name} (already generated)`),
+      }));
+    const padShared = [...listRobin(sharedDir, true), ...listRobin(folder, false)];
     return {
       plan: ours ? currentPlan(folder) : null,
       id, text: normalize(input.text), saved: Boolean(normalize(input.text)),
       handoff: ours ? handoff : null,
       handoffPath: ours && handoff ? path.relative(cwd, path.join(folder, FILES.handoff)) : null,
       reply: ours ? read(path.join(folder, FILES.reply)) : null,
+      suggested: ours ? readSuggestedPbi(folder) : null,
       case: ours ? caseText : null,
       csvPath: ours && caseText && fs.existsSync(path.join(folder, csvFileName(folder))) ? path.relative(cwd, path.join(folder, csvFileName(folder))) : null,
       spec: ours ? specText : null,
@@ -238,7 +240,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
 
   // Earlier outputs are moved aside, never deleted.
   function archive(folder, withPbi = false) {
-    const names = [...(withPbi ? [FILES.pbi] : []), FILES.screens, FILES.clicks, FILES.handoff, FILES.reply, FILES.caseFile, csvFileName(folder), FILES.result, specFileName(folder), robinFileName(folder), RECORDING, APPROVED, STEPS, "review.html", "review.docx"]
+    const names = [...(withPbi ? [FILES.pbi] : []), FILES.screens, FILES.clicks, FILES.handoff, FILES.reply, FILES.suggested, FILES.caseFile, csvFileName(folder), FILES.result, specFileName(folder), robinFileName(folder), RECORDING, APPROVED, STEPS, "review.html", "review.docx"]
       .filter(name => fs.existsSync(path.join(folder, name)));
     if (!names.length) return null;
     const target = path.join(folder, `previous-${stamp()}`);
@@ -366,7 +368,9 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
       const moved = archive(folder) ?? replaced;
       fs.writeFileSync(path.join(folder, RECORDING), `${JSON.stringify({ sources: names, keep: [...keep], draft }, null, 2)}\n`);
       fs.writeFileSync(path.join(folder, FILES.screens), `${JSON.stringify({ screens }, null, 2)}\n`);
-      writeHandoff(folder, secrets, "", { draft: draftText(draft, names) });
+      const suggested = suggestedPbiText(draft, readPbi(folder).text);
+      writeSuggestedPbi(folder, suggested);
+      writeHandoff(folder, secrets, "", { draft: draftText(draft, names), suggested, shared: listSharedBlocks(folder) });
       return { ...state(input.id), moved };
     }
     if (action === "reply") {
@@ -387,6 +391,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
       const drafts = JSON.parse(read(path.join(folder, RECORDING))).draft ?? [];
       const steps = clean(planFrom(drafts, reply));
       fs.writeFileSync(path.join(folder, STEPS), `${JSON.stringify({ steps }, null, 2)}\n`);
+      writeSuggestedPbi(folder, markedPbiText(steps, cleanBlocks(reply.blocks, steps), reply));
       writeReviewFiles(folder, input.id, steps);
       return state(input.id);
     }
@@ -435,6 +440,7 @@ export function flowService({ browser, cwd, env = process.env, secrets = [], arr
           });
           const after = built.plays.filter(op => !op.n).map(({ n, ...op }) => op);
           fs.writeFileSync(path.join(folder, STEPS), `${JSON.stringify({ steps: withDo, clickDelayMs: delayOf(JSON.stringify({ clickDelayMs: input.clickDelayMs })), ...(after.length ? { after } : {}) }, null, 2)}\n`);
+          writeSuggestedPbi(folder, markedPbiText(steps, cleanBlocks(reply.blocks, steps), reply));
           writePadFlow(folder, secrets);
         } else {
           fs.rmSync(path.join(folder, robinFileName(folder)), { force: true });

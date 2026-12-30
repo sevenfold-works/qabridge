@@ -35,13 +35,12 @@
         <button id="open-planner" class="text-button">Advanced · Screen checklist</button>
       </div>
       <section class="flow-step" id="step-record" aria-labelledby="record-title">
-        <h2 id="record-title"><span class="step">1</span>Record your exploration</h2>
-        <p>A separate browser window opens with a fresh profile. Use the application normally, then close that window or press Stop.</p>
+        <h2 id="record-title"><span class="step">1</span>Record</h2>
+        <p>Use the application, then stop.</p>
         <label for="start-url">Starting address (optional)</label>
         <input id="start-url" type="text" inputmode="url" placeholder="https://" autocomplete="off" spellcheck="false">
         <label for="rec-note">Short note (optional)</label>
         <input id="rec-note" type="text" maxlength="120" autocomplete="off" placeholder="For example: public pages, read-only">
-        <p class="note">Saved on this computer: page addresses without parameters, headings, and button, link and field names. Hover, Enter, Escape, double-click, drag and dialogs are kept too. Never typed values, passwords or cookies.</p>
         <div class="actions start">
           <button id="rec-start" class="primary">Start recording</button>
         </div>
@@ -55,12 +54,23 @@
           </div>
         </div>
         <h3>Recordings to use</h3>
-        <p class="note">Tick one or more. A recording can be reused for many PBIs. To fill a gap, record just the missing part and tick it too.</p>
         <div id="rec-list" role="group" aria-label="Recordings to use"><p class="note">No recordings yet.</p></div>
+        <div class="tabs">
+          <div class="tablist" role="tablist" aria-label="Recording details">
+            <button type="button" role="tab" id="tab-rec-saved" aria-controls="panel-rec-saved" aria-selected="false">What is saved</button>
+            <button type="button" role="tab" id="tab-rec-reuse" aria-controls="panel-rec-reuse" aria-selected="false">Reuse</button>
+          </div>
+          <div role="tabpanel" id="panel-rec-saved" aria-labelledby="tab-rec-saved" hidden>
+            <p class="note">Saved on this computer: page addresses, headings, and control names. Typed values, passwords, and cookies are not saved.</p>
+          </div>
+          <div role="tabpanel" id="panel-rec-reuse" aria-labelledby="tab-rec-reuse" hidden>
+            <p class="note">Tick one or more recordings. A recording can be used for many PBIs. To fill a gap, record just the missing part and tick it too.</p>
+          </div>
+        </div>
       </section>
       <section class="flow-step" id="step-pbi" aria-labelledby="pbi-title">
         <h2 id="pbi-title"><span class="step">2</span>Paste the PBI</h2>
-        <p class="note">Write one action per step. For sign-in, use ${QA_USER_ID} and ${QA_PASSWORD}. To name a shared block, use [[QABridge:Define SignIn]] and [[QABridge:End]]. A later PBI can say [[QABridge:Reuse SignIn]]. Inside a Define block, {Amount} is a parameter. See writing-pbis.md.</p>
+        <p>Paste the whole work item.</p>
         <label for="flow-number">PBI number</label>
         <input id="flow-number" type="text" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="Enter a number">
         <label for="flow-text">Description and acceptance criteria</label>
@@ -68,79 +78,148 @@
         <p id="flow-saved" class="note" hidden>Using the text saved for this PBI. <button type="button" id="flow-edit" class="text-button">Edit PBI text</button></p>
         <p id="flow-editing" class="note" hidden>Editing. Creating the handoff will move this PBI's earlier files (including the old text) to a <code>previous-…</code> folder, and Copilot will need to reply again.</p>
         <div class="actions start"><button id="flow-continue" class="primary">Continue</button></div>
+        <div class="tabs">
+          <div class="tablist" role="tablist" aria-label="PBI writing details">
+            <button type="button" role="tab" id="tab-pbi-write" aria-controls="panel-pbi-write" aria-selected="false">Writing</button>
+            <button type="button" role="tab" id="tab-pbi-share" aria-controls="panel-pbi-share" aria-selected="false">Shared blocks</button>
+          </div>
+          <div role="tabpanel" id="panel-pbi-write" aria-labelledby="tab-pbi-write" hidden>
+            <p class="note">Write one action per step. For sign-in, use ${QA_USER_ID} and ${QA_PASSWORD}. See writing-pbis.md.</p>
+          </div>
+          <div role="tabpanel" id="panel-pbi-share" aria-labelledby="tab-pbi-share" hidden>
+            <p class="note">Name a shared block with [[QABridge:Define SignIn]] and [[QABridge:End]]. A later PBI can say [[QABridge:Reuse SignIn]]. Inside a Define block, {Amount} is a parameter.</p>
+          </div>
+        </div>
       </section>
       <section class="flow-step" id="step-handoff" aria-labelledby="handoff-title" hidden>
         <h2 id="handoff-title"><span class="step">3</span>Interpret</h2>
-        <p>Choose the screens that belong to this PBI. Screens from other sites are left out of the handoff.</p>
+        <p>Tick the screens for this PBI.</p>
         <div id="flow-screens"></div>
         <div class="actions start"><button id="flow-handoff" class="primary">Create handoff.md</button></div>
         <div id="handoff-ready" hidden>
           <p id="handoff-path" class="note"></p>
-          <details><summary>Read the handoff before sharing</summary><pre id="handoff-text" tabindex="0"></pre></details>
-          <label><input type="checkbox" id="handoff-consent"> I read it. It contains nothing that shouldn’t go to our approved AI.</label>
+          <div class="tabs">
+            <div class="tablist" role="tablist" aria-label="Handoff details">
+              <button type="button" role="tab" id="tab-handoff-text" aria-controls="panel-handoff-text" aria-selected="true">Handoff</button>
+              <button type="button" role="tab" id="tab-handoff-suggested" aria-controls="panel-handoff-suggested" aria-selected="false">Suggested PBI</button>
+            </div>
+            <div role="tabpanel" id="panel-handoff-text" aria-labelledby="tab-handoff-text">
+              <pre id="handoff-text" tabindex="0"></pre>
+            </div>
+            <div role="tabpanel" id="panel-handoff-suggested" aria-labelledby="tab-handoff-suggested" hidden>
+              <pre id="suggested-pbi" tabindex="0"></pre>
+            </div>
+          </div>
+          <label><input type="checkbox" id="handoff-consent"> I read it. Nothing private goes to our approved AI.</label>
           <div class="actions start"><button id="handoff-copy" disabled>Copy handoff</button></div>
-          <p class="note">Paste it into Copilot (or your approved AI). Then paste its JSON reply here.</p>
+          <p class="note">Paste the handoff into Copilot, then paste the JSON reply here.</p>
           <label for="flow-reply">Copilot reply</label>
           <textarea id="flow-reply" class="short" maxlength="200000" spellcheck="false"></textarea>
           <div class="actions start"><button id="flow-read" class="primary">Read reply</button></div>
         </div>
       </section>
       <section class="flow-step" id="step-review" aria-labelledby="review-title" hidden>
-        <h2 id="review-title"><span class="step">4</span>Review and approve</h2>
-        <p>These steps come from your recording. Copilot's suggestions are marked. Untick a step to leave it out, move steps, or edit the text. You own the final list. Use + to add a step below, or copy to repeat a step. A wait step looks like "Wait for 5 seconds."</p>
-        <p class="note">You can also edit the same list in <code>review.docx</code>. Keep each STEP id. Upload the edited file to replace the list. Build and approve again after that.</p>
-        <div class="actions start">
-          <button type="button" id="review-export">Save review document</button>
-          <label class="text-button" for="review-upload">Upload edited document</label>
-          <input id="review-upload" type="file" accept=".docx,.html,.txt" hidden>
-        </div>
-        <p id="review-doc-path" class="note"></p>
+        <h2 id="review-title"><span class="step">4</span>Review</h2>
+        <p>Keep the steps you want, then build.</p>
         <div class="actions start">
           <button type="button" id="step-all">Select all</button>
           <button type="button" id="step-none">Deselect all</button>
         </div>
         <ol id="flow-steps"></ol>
-        <label for="click-delay">Pause before each click, in milliseconds</label>
-        <input id="click-delay" type="number" min="0" max="10000" step="100" value="500">
         <div class="actions start">
           <button id="step-add">Add a step</button>
           <button id="flow-build" class="primary">Build test case</button>
         </div>
         <p id="build-summary"></p>
         <div id="build-problem" class="problem" role="alert"></div>
+        <div class="tabs">
+          <div class="tablist" role="tablist" aria-label="Review details">
+            <button type="button" role="tab" id="tab-review-edit" aria-controls="panel-review-edit" aria-selected="false">Editing</button>
+            <button type="button" role="tab" id="tab-review-file" aria-controls="panel-review-file" aria-selected="false">Review file</button>
+            <button type="button" role="tab" id="tab-review-time" aria-controls="panel-review-time" aria-selected="false">Timing</button>
+          </div>
+          <div role="tabpanel" id="panel-review-edit" aria-labelledby="tab-review-edit" hidden>
+            <p class="note">Untick a step to leave it out. Move, edit, add, or copy a step. A wait step looks like "Wait for 5 seconds."</p>
+          </div>
+          <div role="tabpanel" id="panel-review-file" aria-labelledby="tab-review-file" hidden>
+            <p class="note">You can edit the same list in review.docx. Keep each STEP id, upload the file, then build again.</p>
+            <div class="actions start">
+              <button type="button" id="review-export">Save review document</button>
+              <label class="text-button" for="review-upload">Upload edited document</label>
+              <input id="review-upload" type="file" accept=".docx,.html,.txt" hidden>
+            </div>
+            <p id="review-doc-path" class="note"></p>
+          </div>
+          <div role="tabpanel" id="panel-review-time" aria-labelledby="tab-review-time" hidden>
+            <label for="click-delay">Pause before each click, in milliseconds</label>
+            <input id="click-delay" type="number" min="0" max="10000" step="100" value="500">
+          </div>
+        </div>
         <div id="review-output" hidden>
           <h3>Test case</h3>
           <pre id="flow-case"></pre>
           <p id="flow-csv-path" class="note"></p>
-          <details id="flow-spec-view"><summary>Playwright script</summary><p class="note">This file only runs the steps in steps.json. Change a step's action there if a control name is wrong, then approve again.</p><p id="flow-spec-path" class="note"></p><pre id="flow-spec"></pre></details>
-          <p class="note">Expected results come only from the PBI or your written answers. Anything else is listed under Gaps.</p>
+          <div class="tabs">
+            <div class="tablist" role="tablist" aria-label="Build output">
+              <button type="button" role="tab" id="tab-review-script" aria-controls="panel-review-script" aria-selected="false">Playwright script</button>
+              <button type="button" role="tab" id="tab-review-gaps" aria-controls="panel-review-gaps" aria-selected="false">Gaps</button>
+            </div>
+            <div role="tabpanel" id="panel-review-script" aria-labelledby="tab-review-script" hidden>
+              <p class="note">This file only runs the steps in steps.json. Change a step's action there if a control name is wrong, then approve again.</p>
+              <p id="flow-spec-path" class="note"></p>
+              <pre id="flow-spec"></pre>
+            </div>
+            <div role="tabpanel" id="panel-review-gaps" aria-labelledby="tab-review-gaps" hidden>
+              <p class="note">Expected results come only from the PBI or your written answers. Anything else is listed under Gaps in the test case.</p>
+            </div>
+          </div>
           <div class="actions start"><button id="flow-approve" class="primary">Approve</button></div>
         </div>
       </section>
       <section class="flow-step" id="step-run" aria-labelledby="run-title" hidden>
         <h2 id="run-title"><span class="step">5</span>Run</h2>
-        <p>Runs the approved script. No AI is needed.</p>
-        <p class="note">Sign-in tests use QA_USER_ID and QA_PASSWORD. <button type="button" id="open-run-values-run" class="text-button">Set run values</button></p>
+        <p>Run the approved test.</p>
         <label class="run-show" for="run-headed"><input id="run-headed" type="checkbox"> Show the browser</label>
         <div class="actions start">
           <button id="flow-run" class="primary">Run test</button>
           <button id="show-steps" type="button" hidden>Show steps</button>
           <button id="next-pbi-run" type="button">Next PBI</button>
         </div>
-        <p class="note">This PBI stays saved. Next PBI clears the form so you can paste another one. Leave this window open.</p>
         <p id="run-verdict" role="status"></p>
         <details id="run-log-view" hidden><summary>Runner output</summary><pre id="run-log"></pre></details>
+        <div class="tabs">
+          <div class="tablist" role="tablist" aria-label="Run details">
+            <button type="button" role="tab" id="tab-run-signin" aria-controls="panel-run-signin" aria-selected="false">Sign-in</button>
+            <button type="button" role="tab" id="tab-run-next" aria-controls="panel-run-next" aria-selected="false">Next PBI</button>
+          </div>
+          <div role="tabpanel" id="panel-run-signin" aria-labelledby="tab-run-signin" hidden>
+            <p class="note">Sign-in tests use QA_USER_ID and QA_PASSWORD. <button type="button" id="open-run-values-run" class="text-button">Set run values</button></p>
+          </div>
+          <div role="tabpanel" id="panel-run-next" aria-labelledby="tab-run-next" hidden>
+            <p class="note">This PBI stays saved. Next PBI clears the form so you can paste another one. Leave this window open.</p>
+          </div>
+        </div>
       </section>
       <section class="flow-step" id="step-pad" aria-labelledby="pad-title" hidden>
-        <h2 id="pad-title"><span class="step">6</span>Power Automate Desktop</h2>
-        <p>Copy this flow into Power Automate Desktop. It uses native browser actions when a control has an id or name. JavaScript is used only when a step has a label and no id.</p>
-        <p class="note">In PAD, create a new flow, click the workspace, and paste. If this PBI uses a shared sign-in, paste that shared file into a subflow first, then paste this main flow. Sign-in values come from Windows environment variables, not from this file. Chrome needs the Power Automate browser extension.</p>
+        <h2 id="pad-title"><span class="step">6</span>PAD</h2>
+        <p>Copy the flow into Power Automate Desktop.</p>
         <p id="flow-pad-path" class="note"></p>
         <p id="flow-pad-shared" class="note"></p>
-        <pre id="flow-pad"></pre>
         <div class="actions start">
           <button id="pad-copy" class="primary" type="button">Copy PAD flow</button>
           <button id="next-pbi-pad" type="button">Next PBI</button>
+        </div>
+        <div class="tabs">
+          <div class="tablist" role="tablist" aria-label="PAD details">
+            <button type="button" role="tab" id="tab-pad-paste" aria-controls="panel-pad-paste" aria-selected="false">Paste</button>
+            <button type="button" role="tab" id="tab-pad-flow" aria-controls="panel-pad-flow" aria-selected="false">Flow text</button>
+          </div>
+          <div role="tabpanel" id="panel-pad-paste" aria-labelledby="tab-pad-paste" hidden>
+            <p class="note">Paste each listed subflow first, then paste Main. Fill ExcelFilePath, SqlConnectionString, DataTable, UserID, and Password before the first run. Chrome needs the Power Automate browser extension.</p>
+          </div>
+          <div role="tabpanel" id="panel-pad-flow" aria-labelledby="tab-pad-flow" hidden>
+            <pre id="flow-pad"></pre>
+          </div>
         </div>
       </section>
       <p id="flow-error" class="problem" role="alert"></p>
