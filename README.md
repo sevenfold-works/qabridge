@@ -85,7 +85,7 @@ Copy the whole file, comments included. PAD keeps the comments and turns each ac
 
 A PAD pass means that flow finished. It does not prove the business rule. Read `case.md` for gaps.
 
-The flow uses native PAD browser actions when a control has an id or name. It uses JavaScript on the page only when a step has a label and no id. Each action has a comment so the QA team can replace it. Drag and drop also uses JavaScript. If a page ignores that drag, record the drag in PAD.
+The flow uses native PAD browser actions: Populate text field, Press button, Click link, Set drop-down list value, Wait for web page content, If web page contains, and Get details of web page. Each UI element uses a CSS selector, including a label selector when the control has no id. Each action has a comment so the QA team can recapture the UI element in PAD. Drag and drop is left for the QA team to record in PAD.
 
 Main follows the usual QA shape: blank setup variables, a SQL loop, named subflows, and Pass or Fail written to Excel. The result sheet uses ValidationStep, Navigation, Verification, TestResult, and DateModified.
 

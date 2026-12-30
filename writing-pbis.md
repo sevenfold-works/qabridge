@@ -120,4 +120,4 @@ Main is meant to look like the QA team's flows:
 5. Loop each row.
 6. Call `ReadTestDataIntoVariables`, then the case subflows, then write Pass or Fail to Excel.
 
-Every action has a comment. If a control has no id or name, the flow uses JavaScript only as a last fallback and says so in the comment. Replace that with a recorded PAD UI element when you can.
+Every action has a comment. Browser steps use native PAD actions. A control with no id uses a label selector such as `a:contains("Log Out")` or `input[value="Log In"]`. Recapture that UI element in PAD if the selector misses.
