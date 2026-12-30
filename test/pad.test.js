@@ -63,14 +63,16 @@ test("named fields and ids become native PAD browser actions", () => {
   assert.match(text, /PopulateTextField\.PopulateTextField .* Control: \$'''\[name="username"\]''' .* Text: QA_USER_ID_12926/);
   assert.match(text, /PopulateTextField\.PopulateTextField .* Control: \$'''\[name="password"\]\[type="password"\]''' .* Text: QA_PASSWORD_12926/);
   assert.match(text, /SetDropDownListValue\.SetDropDownListValueByName .* Control: \$'''\[id="type"\]''' .* OptionNames: Choice/);
-  assert.match(text, /WebAutomation\.Click\.Click .* Control: \$'''\[id="findById"\]'''/);
+  assert.match(text, /WebAutomation\.PressButton\.PressButton .* Control: \$'''\[id="findById"\]'''/);
+  assert.match(text, /PressButton\.PressButton .* Control: \$'''input\[value="Log In"\]'''/);
   assert.match(text, /WaitForWebPageContent\.WebPageToContainText BrowserInstance: Browser Text: \$'''Accounts Overview'''/);
   assert.match(text, /GetEnvironmentVariable\.GetEnvironmentVariable Name: \$'''QA_USER_ID_12926'''/);
-  assert.doesNotMatch(text, /qb12926a|bridge12926/);
-  assert.equal(notes.some(note => /JavaScript/.test(note)), true);
+  assert.match(text, /EmulateTyping: True/);
+  assert.doesNotMatch(text, /ExecuteJavascript|qb12926a|bridge12926/);
+  assert.equal(notes.some(note => /JavaScript/.test(note)), false);
 });
 
-test("a label with no id uses page JavaScript, not Playwright", () => {
+test("a label with no id uses a native PAD click, not JavaScript", () => {
   const { text } = buildPadFlow({
     steps: [{
       text: "Click the Get started link.",
@@ -82,9 +84,9 @@ test("a label with no id uses page JavaScript, not Playwright", () => {
       ],
     }],
   });
-  assert.match(text, /ExecuteJavascript/);
+  assert.match(text, /WebAutomation\.Click\.Click .* Control: \$'''a:contains\("Get started"\)'''/);
   assert.match(text, /Get started/);
-  assert.doesNotMatch(text, /@playwright\/test|npx playwright|Run Python|Run PowerShell/i);
+  assert.doesNotMatch(text, /ExecuteJavascript|@playwright\/test|npx playwright|Run Python|Run PowerShell/i);
   assert.match(text, /WaitForWebPageContent\.WebPageToContainText BrowserInstance: Browser Text: \$'''Get started'''/);
 });
 
@@ -106,8 +108,8 @@ test("a unique screen id turns a labeled click into a native PAD click", () => {
   const written = writePadFlow(folder);
   const subflow = fs.readFileSync(path.join(folder, "PBI55.robin"), "utf8");
   assert.match(written.text, /CALL PBI55/);
-  assert.match(subflow, /WebAutomation\.Click\.Click .* Control: \$'''\[id="save"\]'''/);
-  assert.match(subflow, /# Click Save/);
+  assert.match(subflow, /WebAutomation\.PressButton\.PressButton .* Control: \$'''\[id="save"\]'''/);
+  assert.match(subflow, /# Press button on web page. Press Save/);
   assert.doesNotMatch(subflow, /ExecuteJavascript/);
 });
 
@@ -140,8 +142,10 @@ test("writePadFlow saves a robin file and keeps secrets out", () => {
   const shared = fs.readFileSync(path.join(path.dirname(folder), "common", "SignIn.robin"), "utf8");
   assert.match(shared, /LaunchChrome/);
   assert.match(shared, /Text: UserID/);
-  assert.match(shared, /# Type into/);
-  assert.doesNotMatch(shared, /super-secret-value|qb12926a|bridge12926/);
+  assert.match(shared, /Populate text field on web page/);
+  assert.match(shared, /PressButton\.PressButton/);
+  assert.match(shared, /GetDetailsOfWebPage .* DetailsType: WebAutomation\.DetailsType\.Text Details=> PageText/);
+  assert.doesNotMatch(shared, /ExecuteJavascript|super-secret-value|qb12926a|bridge12926/);
   const results = fs.readFileSync(path.join(path.dirname(folder), "common", "WriteToResultDataTable.robin"), "utf8");
   assert.match(results, /Excel\.WriteToExcel\.WriteCell .* ValidationStep/);
   assert.match(results, /TestResult/);

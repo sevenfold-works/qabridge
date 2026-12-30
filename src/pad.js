@@ -21,11 +21,14 @@ function withScreenIds(body, screens) {
   if (!pages.length) return body;
   const controls = pages.flatMap(page => page.controls || []);
   const enrich = (op) => {
-    if (!op || op.testId || !op.role || !op.name) return op;
-    const hits = controls.filter(control => control.role === op.role && control.name === op.name && control.testId);
-    const ids = [...new Set(hits.map(control => `${control.testAttr || ""}:${control.testId}`))];
-    if (ids.length !== 1) return op;
-    return { ...op, testId: hits[0].testId, testAttr: hits[0].testAttr };
+    if (!op) return op;
+    let next = op;
+    if (!next.testId && next.role && next.name) {
+      const hits = controls.filter(control => control.role === next.role && control.name === next.name && control.testId);
+      const ids = [...new Set(hits.map(control => `${control.testAttr || ""}:${control.testId}`))];
+      if (ids.length === 1) next = { ...next, testId: hits[0].testId, testAttr: hits[0].testAttr };
+    }
+    return next;
   };
   const steps = (body.steps || []).map(step => ({
     ...step,
@@ -211,50 +214,31 @@ function fail(message) {
   return `FlowControl.ThrowCustomError CustomErrorCode: ${robinString("QABridge")} CustomErrorMessage: ${robinString(message)}`;
 }
 
-function jsLiteral(value) {
-  return JSON.stringify(String(value ?? ""));
+function padQuote(value) {
+  return String(value ?? "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
-function roleSelector(role) {
-  if (role === "link") return "a,[role=link]";
-  if (role === "button") return "button,[role=button],input[type=submit],input[type=button],input[type=reset]";
-  if (role === "heading") return "h1,h2,h3,h4,h5,h6,[role=heading]";
-  if (role === "textbox") return "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]),textarea,[role=textbox]";
-  if (role === "combobox") return "select,[role=combobox]";
-  if (role === "option") return "option,[role=option]";
-  if (role === "checkbox") return "input[type=checkbox],[role=checkbox]";
-  if (role === "radio") return "input[type=radio],[role=radio]";
-  if (role === "menuitem") return "[role=menuitem]";
-  if (role) return `[role=${role}]`;
-  return "*";
+function padSelector(op) {
+  const known = cssSelector(op);
+  if (known) {
+    if (op?.env?.includes("PASSWORD") && !known.includes("[type=")) return `${known}[type="password"]`;
+    return known;
+  }
+  const name = padQuote(op?.name || "");
+  if (!name) return null;
+  if (op.role === "link") return `a:contains("${name}")`;
+  if (op.role === "button") return `input[value="${name}"]`;
+  if (op.role === "textbox" || op.role === "searchbox") return `input[aria-label="${name}"]`;
+  if (op.role === "combobox") return `select[aria-label="${name}"]`;
+  if (op.role === "checkbox") return `input[type="checkbox"][aria-label="${name}"]`;
+  if (op.role === "radio") return `input[type="radio"][aria-label="${name}"]`;
+  if (op.role === "menuitem") return `[role="menuitem"]:contains("${name}")`;
+  return `*:contains("${name}")`;
 }
 
-function finderJs(op) {
-  const role = op.role || "";
-  const name = op.name || "";
-  const exact = op.exact !== false;
-  return [
-    "function vis(el){var s=window.getComputedStyle(el);return s.display!==\"none\"&&s.visibility!==\"hidden\"&&el.getClientRects().length>0;}",
-    "function nm(el){var t=el.getAttribute(\"aria-label\")||el.innerText||el.textContent||el.value||el.getAttribute(\"placeholder\")||\"\";return String(t).replace(/\\s+/g,\" \").trim();}",
-    `var sel=${jsLiteral(roleSelector(role))};`,
-    `var want=${jsLiteral(name)};`,
-    `var exact=${exact ? "true" : "false"};`,
-    "var hits=[];var nodes=document.querySelectorAll(sel);",
-    "for(var i=0;i<nodes.length;i++){var el=nodes[i];if(!vis(el))continue;var n=nm(el);if(want?(exact?n===want:n.indexOf(want)>=0):true)hits.push(el);}",
-  ].join("");
-}
-
-function runJs(lines, resultVar = "JsResult") {
-  const body = `function ExecuteScript() { ${lines} }`;
-  return `WebAutomation.ExecuteJavascript BrowserInstance: Browser Javascript: ${robinString(body)} Result=> ${resultVar}`;
-}
-
-function requireJs(okMessage) {
-  return [
-    `IF JsResult <> ${robinString("OK")} THEN`,
-    `    ${fail(okMessage)}`,
-    "END",
-  ];
+function buttonFallbackSelector(op) {
+  if (cssSelector(op) || op?.role !== "button" || !op?.name) return null;
+  return `button:contains("${padQuote(op.name)}")`;
 }
 
 function nativeClick(selector, { double = false, dialog = null } = {}) {
@@ -266,8 +250,35 @@ function nativeClick(selector, { double = false, dialog = null } = {}) {
   return `WebAutomation.Click.Click ${common} ${tail}`;
 }
 
+function nativePress(selector, { dialog = null } = {}) {
+  if (dialog === "dismiss") return `WebAutomation.PressButton.PressButtonCloseDialog WaitForPageToLoadTimeout: 60 BrowserInstance: Browser Control: ${robinString(selector)}`;
+  if (dialog === "accept") return `WebAutomation.PressButton.PressButtonPressDialogButton WaitForPageToLoadTimeout: 60 BrowserInstance: Browser Control: ${robinString(selector)} DialogButton: ${robinString("OK")}`;
+  return `WebAutomation.PressButton.PressButton WaitForPageToLoadTimeout: 60 BrowserInstance: Browser Control: ${robinString(selector)}`;
+}
+
 function nativeFill(selector, textExpr) {
-  return `WebAutomation.PopulateTextField.PopulateTextField WaitForPageToLoadTimeout: 60 Control: ${robinString(selector)} BrowserInstance: Browser UnfocusAfterPopulate: True EmulateTyping: False Text: ${textExpr} Mode: WebAutomation.PopulateTextMode.Replace`;
+  return `WebAutomation.PopulateTextField.PopulateTextField WaitForPageToLoadTimeout: 60 Control: ${robinString(selector)} BrowserInstance: Browser UnfocusAfterPopulate: True EmulateTyping: True Text: ${textExpr} Mode: WebAutomation.PopulateTextMode.Replace`;
+}
+
+function pageHasElement(selector) {
+  return `IF (WebAutomation.IfWebPageContains.WebPageContainsElement BrowserInstance: Browser Control: ${robinString(selector)}) THEN`;
+}
+
+function waitForText(text) {
+  return `WAIT (WebAutomation.WaitForWebPageContent.WebPageToContainText BrowserInstance: Browser Text: ${robinString(text)}) FOR 60`;
+}
+
+function waitForElement(selector) {
+  return `WAIT (WebAutomation.WaitForWebPageContent.WebPageToContainElement BrowserInstance: Browser Control: ${robinString(selector)}) FOR 60`;
+}
+
+function readPageText() {
+  return "WebAutomation.GetDetailsOfWebPage BrowserInstance: Browser DetailsType: WebAutomation.DetailsType.Text Details=> PageText";
+}
+
+function missingControl(op, action) {
+  const label = op?.name || cssSelector(op) || "this control";
+  return `# ${action} ${label}. Recapture this UI element in PAD if the selector misses.`;
 }
 
 function loadEnv(name) {
@@ -335,8 +346,8 @@ export function buildPadFlow(body, {
   const lines = header ? [...header] : [
     `# QABridge Power Automate Desktop flow${id ? ` for PBI ${id}` : ""}`,
     "# Paste this whole file into an empty desktop flow.",
-    "# Native browser actions are used when a control has an id or name.",
-    "# JavaScript is used only when the step has a role and label, and no id.",
+    "# Browser steps use native PAD actions: Populate text field, Press button, Click link, Set drop-down list value, Wait for web page content, and Get details of web page.",
+    "# Each UI element uses a CSS selector. Recapture that UI element in PAD if the selector misses.",
     "# Sign-in values come from Windows environment variables. They are not stored in this file.",
     "",
   ];
@@ -347,7 +358,6 @@ export function buildPadFlow(body, {
 
   let launched = launchedAlready;
   let pendingDialog = null;
-  let usedJs = false;
 
   const ensureBrowser = (url) => {
     const raw = String(url || "");
@@ -377,6 +387,7 @@ export function buildPadFlow(body, {
       lines.push(`    SET TestResult TO ${robinString("Fail")}`);
       lines.push("END");
     }
+    const seenChecks = new Set();
     for (const op of step.do) {
       if (op.op === "open") {
         lines.push("# Open the page in Chrome. QA team: replace this with the recorded browser instance if needed.");
@@ -437,20 +448,31 @@ export function buildPadFlow(body, {
       }
       if (op.op === "see") {
         const selector = cssSelector(op);
+        const key = selector || op.name || "";
+        if (key && seenChecks.has(key)) continue;
+        if (key) seenChecks.add(key);
         if (selector) {
-          lines.push(`# Wait until the page shows the control ${selector}.`);
-          lines.push(`WAIT (WebAutomation.WaitForWebPageContent.WebPageToContainElement BrowserInstance: Browser Control: ${robinString(selector)}) FOR 60`);
+          lines.push(`# Wait for web page content. Wait until the page shows the control ${selector}.`);
+          lines.push(waitForElement(selector));
         } else if (op.name) {
-          const wait = `WAIT (WebAutomation.WaitForWebPageContent.WebPageToContainText BrowserInstance: Browser Text: ${robinString(op.name)}) FOR 60`;
+          const wait = waitForText(op.name);
           if (lines.at(-1) !== wait) {
-            lines.push(`# Wait until the page shows the text ${op.name}.`);
+            lines.push(`# Wait for web page content. Wait for text '${op.name}' to appear on web page.`);
             lines.push(wait);
           }
+        }
+        if (recordResults && op.name) {
+          lines.push("# Get details of web page. Get the Web page text and store it into PageText.");
+          lines.push(readPageText());
+          lines.push(`# If PageText does not contain ${op.name}, mark this step Fail.`);
+          lines.push(`IF NOT(Contains(PageText, ${robinString(op.name)}, True)) THEN`);
+          lines.push(`    SET TestResult TO ${robinString("Fail")}`);
+          lines.push("END");
         }
         continue;
       }
 
-      const selector = cssSelector(op);
+      const selector = padSelector(op);
       if (op.op === "fill") {
         if (!op.param && (op.value === "<value>" || (op.value == null && !op.env))) {
           lines.push(fail(`Step ${index + 1} still needs a typed value.`));
@@ -462,70 +484,73 @@ export function buildPadFlow(body, {
           : op.env
             ? (credentialVars ? (/PASSWORD/.test(op.env) ? "Password" : "UserID") : varName(op.env))
             : robinString(op.value ?? "");
-        if (selector) {
-          const field = op.env?.includes("PASSWORD") ? `${selector}[type="password"]` : selector;
-          lines.push(`# Type into ${op.name || field}. Native PAD action because the field has an id or name.`);
-          lines.push(nativeFill(field, textExpr));
-        } else {
-          usedJs = true;
-          lines.push(`# No id or name was captured for ${op.name || "this field"}. This uses page JavaScript as a last fallback.`);
-          lines.push("# QA team: replace this with a native PAD fill on the recorded UI element.");
-          lines.push(runJs(`${finderJs(op)}if(!hits.length)return "NOT_FOUND";hits[0].focus();hits[0].value="";return "OK";`));
-          lines.push(...requireJs(`Could not find ${op.name || "the field"}.`));
-          if (op.env || op.param) {
-            lines.push(`MouseAndKeyboard.SendKeys.FocusAndSendKeys TextToSend: ${textExpr} DelayBetweenKeystrokes: 10 SendTextAsHardwareKeys: False`);
-          } else {
-            lines.push(runJs(`${finderJs(op)}if(!hits.length)return "NOT_FOUND";var el=hits[0];el.focus();el.value=${jsLiteral(op.value ?? "")};el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));return "OK";`));
-            lines.push(...requireJs(`Could not fill ${op.name || "the field"}.`));
-          }
+        if (!selector) {
+          lines.push(missingControl(op, "Populate text field"));
+          notes.push(`Step ${index + 1} needs a recorded PAD UI element for the text field.`);
+          continue;
         }
+        const typed = op.param || (op.env ? (credentialVars ? (/PASSWORD/.test(op.env) ? "Password" : "UserID") : varName(op.env)) : "the typed value");
+        lines.push(`# Populate text field on web page. Populate ${op.name || selector} with ${typed} using emulated typing.`);
+        lines.push(nativeFill(selector, textExpr));
         continue;
       }
       if (op.op === "choose") {
         const listName = `Choice${index + 1}`;
+        lines.push(`# Set variable. Keep the drop-down choice in ${listName}.`);
         lines.push(`SET ${listName} TO [${op.param || robinString(op.value || "")}]`);
-        if (selector) {
-          lines.push(`# Choose a value in ${op.name || selector}. Native PAD action because the list has an id or name.`);
-          lines.push(`WebAutomation.SetDropDownListValue.SetDropDownListValueByName UseRegularExpression: False WaitForPageToLoadTimeout: 60 Control: ${robinString(selector)} BrowserInstance: Browser OptionNames: ${listName}`);
-        } else {
-          usedJs = true;
-          lines.push(`# No id or name was captured for ${op.name || "this list"}. This uses page JavaScript as a last fallback.`);
-          lines.push("# QA team: replace this with a native PAD list action on the recorded UI element.");
-          lines.push(runJs(`${finderJs({ ...op, role: op.role || "combobox" })}if(!hits.length)return "NOT_FOUND";var el=hits[0];var want=${jsLiteral(op.value || "")};if(el.tagName==="SELECT"){for(var j=0;j<el.options.length;j++){if(el.options[j].text===want||el.options[j].value===want){el.selectedIndex=j;el.dispatchEvent(new Event("change",{bubbles:true}));return "OK";}}}return "NOT_FOUND";`));
-          lines.push(...requireJs(`Could not choose ${op.value || "the list value"}.`));
+        if (!selector) {
+          lines.push(missingControl({ ...op, role: op.role || "combobox" }, "Set drop-down list value"));
+          notes.push(`Step ${index + 1} needs a recorded PAD UI element for the drop-down list.`);
+          continue;
         }
+        lines.push(`# Set drop-down list value on web page. Select options ${op.name || selector}, in ${op.value || op.param || "the chosen value"}.`);
+        lines.push(`WebAutomation.SetDropDownListValue.SetDropDownListValueByName UseRegularExpression: False WaitForPageToLoadTimeout: 60 Control: ${robinString(selector)} BrowserInstance: Browser OptionNames: ${listName}`);
         continue;
       }
       if (op.op === "hover") {
         pauseClick();
-        if (selector) {
-          lines.push(`# Hover ${op.name || selector}. Native PAD action because the control has an id or name.`);
-          lines.push(`WebAutomation.HoverOverElement BrowserInstance: Browser Control: ${robinString(selector)} UseActualMouse: False`);
-        } else {
-          usedJs = true;
-          lines.push(`# No id or name was captured for ${op.name || "this control"}. This uses page JavaScript as a last fallback.`);
-          lines.push("# QA team: replace this with a native PAD hover on the recorded UI element.");
-          lines.push(runJs(`${finderJs(op)}if(!hits.length)return "NOT_FOUND";hits[0].dispatchEvent(new MouseEvent("mouseover",{bubbles:true}));return "OK";`));
-          lines.push(...requireJs(`Could not hover ${op.name || "the control"}.`));
+        if (!selector) {
+          lines.push(missingControl(op, "Hover mouse over element"));
+          notes.push(`Step ${index + 1} needs a recorded PAD UI element for the hover.`);
+          continue;
         }
+        lines.push(`# Hover mouse over element on web page. Hover ${op.name || selector}.`);
+        lines.push(`WebAutomation.HoverOverElement BrowserInstance: Browser Control: ${robinString(selector)} UseActualMouse: False`);
         continue;
       }
       if (op.op === "click" || op.op === "dblclick") {
         pauseClick();
         const dialog = pendingDialog;
         pendingDialog = null;
-        if (selector) {
-          lines.push(`# ${op.op === "dblclick" ? "Double-click" : "Click"} ${op.name || selector}. Native PAD action because the control has an id or name.`);
-          lines.push(nativeClick(selector, { double: op.op === "dblclick", dialog }));
-        } else {
-          usedJs = true;
-          const method = op.op === "dblclick" ? "dblclick" : "click";
-          lines.push(`# No id or name was captured for ${op.name || "this control"}. This uses page JavaScript as a last fallback.`);
-          lines.push("# QA team: replace this with a native PAD click on the recorded UI element.");
-          lines.push(runJs(`${finderJs(op)}if(!hits.length)return "NOT_FOUND";hits[0].${method}();return "OK";`));
-          lines.push(...requireJs(`Could not click ${op.name || "the control"}.`));
-          if (dialog) notes.push(`Step ${index + 1} expected a browser dialog. Handle that dialog in PAD if the page shows one.`);
+        if (!selector) {
+          lines.push(missingControl(op, op.op === "dblclick" ? "Double-click" : "Click"));
+          notes.push(`Step ${index + 1} needs a recorded PAD UI element for the click.`);
+          continue;
         }
+        if (op.role === "checkbox") {
+          lines.push(`# Set check box state on web page. Check ${op.name || selector}.`);
+          lines.push(`WebAutomation.SetCheckboxState.SetCheckboxState WaitForPageToLoadTimeout: 60 BrowserInstance: Browser Control: ${robinString(selector)} State: WebAutomation.CheckboxState.Checked`);
+        } else if (op.role === "radio") {
+          lines.push(`# Select radio button on web page. Select ${op.name || selector}.`);
+          lines.push(`WebAutomation.SelectRadioButton.SelectRadioButton WaitForPageToLoadTimeout: 60 BrowserInstance: Browser Control: ${robinString(selector)}`);
+        } else if ((op.role === "button" || (!op.role && /\bbutton\b/i.test(step.text || ""))) && op.op !== "dblclick") {
+          const fallback = buttonFallbackSelector(op);
+          lines.push(`# Press button on web page. Press ${op.name || selector}.`);
+          if (fallback) {
+            lines.push("# If the page uses an input button, press that. Otherwise press the button with this label.");
+            lines.push(pageHasElement(selector));
+            lines.push(`    ${nativePress(selector, { dialog })}`);
+            lines.push("ELSE");
+            lines.push(`    ${nativePress(fallback, { dialog })}`);
+            lines.push("END");
+          } else {
+            lines.push(nativePress(selector, { dialog }));
+          }
+        } else {
+          lines.push(`# Click link on web page. ${op.op === "dblclick" ? "Double-click" : "Click"} ${op.name || selector}.`);
+          lines.push(nativeClick(selector, { double: op.op === "dblclick", dialog }));
+        }
+        if (dialog) notes.push(`Step ${index + 1} expected a browser dialog. Handle that dialog in PAD if the page shows one.`);
         if (op.newTab && step.lands?.url) {
           lines.push(`WebAutomation.LaunchChrome.AttachToChromeByUrl TargetDesktop: ${robinString("")} CommunicationMode: WebAutomation.BrowserCommunicationMethod.Extension TabUrl: ${robinString(step.lands.url)} AttachTimeout: 10 MatchMode: WebAutomation.MatchMode.Mixed BrowserInstance=> Browser`);
         } else if (op.newTab) {
@@ -534,13 +559,9 @@ export function buildPadFlow(body, {
         continue;
       }
       if (op.op === "drag") {
-        usedJs = true;
         pauseClick();
-        lines.push(`# Drag ${op.name || "the control"} to ${op.toName || "the target"}. This uses page JavaScript as a last fallback.`);
-        lines.push("# QA team: replace this with a recorded PAD drag if the page ignores it.");
-        lines.push(runJs(`${finderJs(op)}if(!hits.length)return "NOT_FOUND";var src=hits[0];${finderJs({ role: op.toRole, name: op.toName, exact: true })}if(!hits.length)return "NOT_FOUND";var dst=hits[0];src.dispatchEvent(new DragEvent("dragstart",{bubbles:true}));dst.dispatchEvent(new DragEvent("drop",{bubbles:true}));return "OK";`));
-        lines.push(...requireJs(`Could not drag ${op.name || "the control"}.`));
-        notes.push(`Step ${index + 1} uses JavaScript drag and drop. If the page ignores it, record that drag in PAD.`);
+        lines.push(`# Drag ${op.name || "the control"} to ${op.toName || "the target"}. Record this drag in PAD. There is no pasteable native web drag action.`);
+        notes.push(`Step ${index + 1} needs a recorded PAD drag.`);
         continue;
       }
       notes.push(`Step ${index + 1} has an action PAD conversion does not cover: ${op.op}.`);
@@ -562,8 +583,8 @@ export function buildPadFlow(body, {
     lines.push("# Checks after the last step");
     for (const op of body.after) {
       if (op.op === "see" && op.name) {
-        lines.push(`# Wait until the page shows the text ${op.name}.`);
-        lines.push(`WAIT (WebAutomation.WaitForWebPageContent.WebPageToContainText BrowserInstance: Browser Text: ${robinString(op.name)}) FOR 60`);
+        lines.push(`# Wait for web page content. Wait for text '${op.name}' to appear on web page.`);
+        lines.push(waitForText(op.name));
       }
     }
     lines.push("");
@@ -573,7 +594,6 @@ export function buildPadFlow(body, {
     lines.push("# Close the browser that this flow opened.");
     lines.push("WebAutomation.CloseWebBrowser BrowserInstance: Browser");
   }
-  if (usedJs) notes.push("Some steps use JavaScript on the page because they have a label and no id.");
   return { text: `${lines.join("\n").replace(/\n{3,}/g, "\n\n")}\n`, notes };
 }
 
@@ -970,7 +990,7 @@ export function buildPadBundle(body, { id = "", folder = "", pbiText = "" } = {}
       header: [
         `# QABridge PAD flow ${name}`,
         "# Paste this body into a PAD subflow with this exact name.",
-        "# Each action has a comment so the QA team can replace it later.",
+        "# Each action has a comment. Browser steps use native PAD actions.",
         "",
       ],
       launchedAlready: openedBefore,
@@ -1063,8 +1083,8 @@ export function buildPadBundle(body, { id = "", folder = "", pbiText = "" } = {}
     lines.push("    # Checks after the last step");
     for (const op of body.after) {
       if (op.op === "see" && op.name) {
-        lines.push(`    # Wait until the page shows the text ${op.name}.`);
-        lines.push(`    WAIT (WebAutomation.WaitForWebPageContent.WebPageToContainText BrowserInstance: Browser Text: ${robinString(op.name)}) FOR 60`);
+        lines.push(`    # Wait for web page content. Wait for text '${op.name}' to appear on web page.`);
+        lines.push(`    ${waitForText(op.name)}`);
       }
     }
   }
@@ -1120,10 +1140,12 @@ export function writePadFlow(folder, secrets = []) {
   }
   const dir = commonDir(folder);
   for (const item of built.shared) {
-    if (item.reused || !item.text) continue;
+    if (!item.text) continue;
     const targetDir = item.local ? folder : dir;
+    const targetFile = path.join(targetDir, item.file);
+    if (item.reused && fs.existsSync(targetFile) && fs.readFileSync(targetFile, "utf8") === item.text) continue;
     fs.mkdirSync(targetDir, { recursive: true });
-    fs.writeFileSync(path.join(targetDir, item.file), item.text);
+    fs.writeFileSync(targetFile, item.text);
     if (item.local) continue;
     fs.writeFileSync(path.join(dir, `${item.name}.json`), `${JSON.stringify({
       name: item.name,
