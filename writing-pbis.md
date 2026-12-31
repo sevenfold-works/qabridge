@@ -120,4 +120,4 @@ Main is meant to look like the QA team's flows:
 5. Loop each row.
 6. Call `ReadTestDataIntoVariables`, then the case subflows, then `UPDATE` TestResult and DateModified on the Excel result sheet.
 
-Every action has a comment. Browser steps use native PAD actions. A control with no id uses a label selector such as `a:contains("Log Out")` or `input[value="Log In"]`. Recapture that UI element in PAD if the selector misses.
+Every action has a comment. Browser steps use native PAD actions. A control with no id uses a PAD CSS selector such as `a[href*="/logout.htm"]` or `input[value="Log In"]`. Recapture that UI element in PAD if the selector misses. QABridge also writes `<number>.xlsx` with `DataTable` and `Results` sheets.

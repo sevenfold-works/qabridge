@@ -12,7 +12,11 @@ function controlKey(control) {
 function addControl(screen, control) {
   if (!control?.name || screen.controls.length >= 400) return;
   const key = controlKey(control);
-  if (screen.controls.some(item => controlKey(item) === key)) return;
+  const existing = screen.controls.find(item => controlKey(item) === key);
+  if (existing) {
+    if (!existing.href && control.href) existing.href = control.href;
+    return;
+  }
   screen.controls.push(control);
 }
 
@@ -40,6 +44,7 @@ export function mergeRecordings(recordings) {
       control.testId = event.testId;
       if (event.testAttr) control.testAttr = event.testAttr;
     }
+    if (event.href) control.href = event.href;
     addControl(screenFor(event.url), control);
     if (event.type === "drag" && event.toName) addControl(screenFor(event.url), { role: event.toRole || "button", name: event.toName });
   }

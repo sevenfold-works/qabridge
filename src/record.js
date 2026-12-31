@@ -136,14 +136,23 @@ export async function readControls(page) {
         if (!clean(label) && node.matches('input[type="submit"], input[type="button"], input[type="reset"]')) {
           label = node.getAttribute("value") || "";
         }
+        let href = "";
+        const anchor = node.closest?.("a") || (node.matches?.("a") ? node : null);
+        if (anchor) {
+          try {
+            const url = new URL(anchor.getAttribute("href") || "", node.ownerDocument?.location?.href || "https://example.test");
+            if (url.pathname && url.pathname !== "/") href = url.pathname;
+          } catch { /* a missing href still leaves the label */ }
+        }
         return {
           name: clean(label),
           dataTest: stable(node.getAttribute("data-test")),
           dataTestId: stable(node.getAttribute("data-testid")),
           id: node.id || "",
           nameAttr: stable(node.getAttribute("name")),
+          href,
         };
-      }).catch(() => ({ name: "", dataTest: "", dataTestId: "", id: "", nameAttr: "" }));
+      }).catch(() => ({ name: "", dataTest: "", dataTestId: "", id: "", nameAttr: "", href: "" }));
       if (!details.name) continue;
       const settled = settleDomId(details.id);
       const named = [
@@ -157,6 +166,7 @@ export async function readControls(page) {
         control.testId = named[1];
         control.testAttr = named[0];
       }
+      if (details.href) control.href = details.href;
       controls.push(control);
     }
   }

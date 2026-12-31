@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { commonDir, pbiId, robinFileName } from "./paths.js";
+import { writePadWorkbook } from "./pad-xlsx.js";
 
 export { robinFileName };
 
@@ -18,7 +19,6 @@ function cssEscape(value) {
 
 function withScreenIds(body, screens) {
   const pages = screens?.screens || [];
-  if (!pages.length) return body;
   const controls = pages.flatMap(page => page.controls || []);
   const enrich = (op) => {
     if (!op) return op;
@@ -28,6 +28,11 @@ function withScreenIds(body, screens) {
       const ids = [...new Set(hits.map(control => `${control.testAttr || ""}:${control.testId}`))];
       if (ids.length === 1) next = { ...next, testId: hits[0].testId, testAttr: hits[0].testAttr };
     }
+    if (!next.href && next.role && next.name) {
+      const hits = controls.filter(control => control.role === next.role && control.name === next.name && control.href);
+      const hrefs = [...new Set(hits.map(control => control.href))];
+      if (hrefs.length === 1) next = { ...next, href: hrefs[0] };
+    }
     return next;
   };
   const steps = (body.steps || []).map(step => ({
@@ -35,7 +40,18 @@ function withScreenIds(body, screens) {
     do: Array.isArray(step.do) ? step.do.map(enrich) : step.do,
   }));
   const after = Array.isArray(body.after) ? body.after.map(enrich) : body.after;
-  return { ...body, steps, ...(after ? { after } : {}) };
+  const withHref = steps.map(step => ({
+    ...step,
+    do: Array.isArray(step.do) ? step.do.map(op => {
+      if (op?.href || op?.role !== "link" || !op?.name) return op;
+      const match = steps.find(other => other?.lands?.url && (
+        (other.do || []).some(item => item.role === "link" && item.name === op.name)
+        || new RegExp(`\\b${op.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(other.text || "")
+      ));
+      return match ? { ...op, href: match.lands.url } : op;
+    }) : step.do,
+  }));
+  return { ...body, steps: withHref, ...(after ? { after } : {}) };
 }
 
 function cssSelector(op) {
@@ -218,27 +234,42 @@ function padQuote(value) {
   return String(value ?? "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
-function padSelector(op) {
+function hrefPath(value) {
+  const raw = String(value || "").trim();
+  if (!raw || raw.startsWith("javascript:") || raw === "#") return "";
+  try {
+    const url = new URL(raw, "https://example.test");
+    const path = url.pathname || "";
+    return path && path !== "/" ? path : "";
+  } catch {
+    const path = raw.split("?")[0];
+    return path.startsWith("/") && path !== "/" ? path : "";
+  }
+}
+
+function padSelector(op, step, start) {
   const known = cssSelector(op);
   if (known) {
     if (op?.env?.includes("PASSWORD") && !known.includes("[type=")) return `${known}[type="password"]`;
     return known;
   }
+  const landed = op?.role === "link" && step?.lands?.url && step.lands.url !== step.url
+    ? hrefPath(step.lands.url)
+    : "";
+  const href = hrefPath(op?.href) || landed;
+  if (op?.role === "link" && href && href !== hrefPath(start)) return `a[href*="${cssEscape(href)}"]`;
   const name = padQuote(op?.name || "");
   if (!name) return null;
-  if (op.role === "link") return `a:contains("${name}")`;
   if (op.role === "button") return `input[value="${name}"]`;
   if (op.role === "textbox" || op.role === "searchbox") return `input[aria-label="${name}"]`;
   if (op.role === "combobox") return `select[aria-label="${name}"]`;
   if (op.role === "checkbox") return `input[type="checkbox"][aria-label="${name}"]`;
   if (op.role === "radio") return `input[type="radio"][aria-label="${name}"]`;
-  if (op.role === "menuitem") return `[role="menuitem"]:contains("${name}")`;
-  return `*:contains("${name}")`;
+  return null;
 }
 
-function buttonFallbackSelector(op) {
-  if (cssSelector(op) || op?.role !== "button" || !op?.name) return null;
-  return `button:contains("${padQuote(op.name)}")`;
+function buttonFallbackSelector() {
+  return null;
 }
 
 function nativeClick(selector, { double = false, dialog = null } = {}) {
@@ -318,6 +349,8 @@ function firstUrl(play) {
     for (const op of step.do) {
       if (op.op === "open" && op.url) return op.url;
     }
+  }
+  for (const step of play) {
     if (step.url) return step.url;
   }
   return null;
@@ -339,7 +372,7 @@ export function buildPadFlow(body, {
   const play = givenPlay || keptPlay(body);
   const notes = [];
   if (!play.length) return { text: null, notes: ["No runnable steps."] };
-  const start = firstUrl(play) || body?.startUrl || null;
+  const start = body?.startUrl || firstUrl(play) || null;
   if (!start && !launchedAlready && !startUrlVar) return { text: null, notes: ["The steps do not open a page."] };
 
   const delay = clickDelaySeconds(body);
@@ -347,7 +380,7 @@ export function buildPadFlow(body, {
     `# QABridge Power Automate Desktop flow${id ? ` for PBI ${id}` : ""}`,
     "# Paste this whole file into an empty desktop flow.",
     "# Browser steps use native PAD actions: Populate text field, Press button, Click link, Set drop-down list value, Wait for web page content, and Get details of web page.",
-    "# Each UI element uses a CSS selector. Recapture that UI element in PAD if the selector misses.",
+    "# Each UI element uses a PAD CSS selector such as [id=\"save\"] or a[href*=\"/docs/intro\"]. Recapture that UI element in PAD if the selector misses.",
     "# Sign-in values come from Windows environment variables. They are not stored in this file.",
     "",
   ];
@@ -390,8 +423,13 @@ export function buildPadFlow(body, {
     const seenChecks = new Set();
     for (const op of step.do) {
       if (op.op === "open") {
+        const url = op.param ? op.param : op.url;
+        if (launched && (!url || url === start || op.param === "StartUrl" || url === "StartUrl")) {
+          lines.push("# Sign-in already opened the browser. Do not launch Chrome again.");
+          continue;
+        }
         lines.push("# Open the page in Chrome. QA team: replace this with the recorded browser instance if needed.");
-        ensureBrowser(op.param ? op.param : op.url);
+        ensureBrowser(url);
         continue;
       }
       if (!launched) {
@@ -472,7 +510,7 @@ export function buildPadFlow(body, {
         continue;
       }
 
-      const selector = padSelector(op);
+      const selector = padSelector(op, step, start);
       if (op.op === "fill") {
         if (!op.param && (op.value === "<value>" || (op.value == null && !op.env))) {
           lines.push(fail(`Step ${index + 1} still needs a typed value.`));
@@ -963,7 +1001,8 @@ export function buildPadBundle(body, { id = "", folder = "", pbiText = "" } = {}
 
   const caseFlows = chunks.map((item, index) => {
     const name = pbiSubflowName(id, index + 1);
-    const openedBefore = spans.some(span => span.opens && span.to < item.from);
+    const openedBefore = spans.some(span => (span.opens || span.name === "SignIn") && span.to < item.from)
+      || play.slice(0, item.from).some(step => stepHas(step, op => op.op === "open"));
     const built = buildPadFlow(flowBody, {
       play: item.steps,
       header: [
@@ -1079,8 +1118,10 @@ export function buildPadBundle(body, { id = "", folder = "", pbiText = "" } = {}
 export function writePadFlow(folder, secrets = []) {
   const stepsFile = path.join(folder, "steps.json");
   const target = path.join(folder, robinFileName(folder));
+  const workbook = path.join(folder, `${pbiId(folder)}.xlsx`);
   if (!fs.existsSync(stepsFile)) {
     fs.rmSync(target, { force: true });
+    fs.rmSync(workbook, { force: true });
     return null;
   }
   let body;
@@ -1088,6 +1129,7 @@ export function writePadFlow(folder, secrets = []) {
     body = JSON.parse(fs.readFileSync(stepsFile, "utf8"));
   } catch {
     fs.rmSync(target, { force: true });
+    fs.rmSync(workbook, { force: true });
     return null;
   }
   let screens = null;
@@ -1101,6 +1143,7 @@ export function writePadFlow(folder, secrets = []) {
   const built = buildPadBundle(withScreenIds(body, screens), { id: pbiId(folder), folder, pbiText: [suggested, pbiText].filter(text => text.trim()).join("\n") });
   if (!built.text) {
     fs.rmSync(target, { force: true });
+    fs.rmSync(workbook, { force: true });
     return null;
   }
   const texts = [built.text, ...built.shared.map(item => item.text).filter(Boolean)];
@@ -1126,6 +1169,7 @@ export function writePadFlow(folder, secrets = []) {
     }, null, 2)}\n`);
   }
   fs.writeFileSync(target, built.text);
+  writePadWorkbook(workbook, withScreenIds(body, screens));
   const shared = built.shared.map(item => ({
     ...item,
     path: path.join(item.local ? folder : dir, item.file),

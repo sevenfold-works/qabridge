@@ -52,6 +52,7 @@ export function rememberPage(pages, page) {
     const saved = { role, name };
     if (testId) saved.testId = testId;
     if (testId && testAttr) saved.testAttr = testAttr;
+    if (control.href) saved.href = String(control.href).trim();
     if (control.hidden) saved.hidden = true;
     controls.push(saved);
   }

@@ -77,6 +77,7 @@ test("a label with no id uses a native PAD click, not JavaScript", () => {
     steps: [{
       text: "Click the Get started link.",
       keep: true,
+      lands: { url: "https://playwright.dev/docs/intro" },
       do: [
         { op: "open", url: "https://playwright.dev/" },
         { op: "click", role: "link", name: "Get started", exact: true },
@@ -84,9 +85,9 @@ test("a label with no id uses a native PAD click, not JavaScript", () => {
       ],
     }],
   });
-  assert.match(text, /WebAutomation\.Click\.Click .* Control: \$'''a:contains\("Get started"\)'''/);
+  assert.match(text, /WebAutomation\.Click\.Click .* Control: \$'''a\[href\*="\/docs\/intro"\]'''/);
   assert.match(text, /Get started/);
-  assert.doesNotMatch(text, /ExecuteJavascript|@playwright\/test|npx playwright|Run Python|Run PowerShell/i);
+  assert.doesNotMatch(text, /:contains\(|ExecuteJavascript|@playwright\/test|npx playwright|Run Python|Run PowerShell/i);
   assert.match(text, /WaitForWebPageContent\.WebPageToContainText BrowserInstance: Browser Text: \$'''Get started'''/);
 });
 
@@ -152,8 +153,53 @@ test("writePadFlow saves a robin file and keeps secrets out", () => {
   assert.match(shared, /GetDetailsOfWebPage .* DetailsType: WebAutomation\.DetailsType\.Text Details=> PageText/);
   assert.match(shared, /UPDATE \[%ResultSheet%\] SET \[TestResult\] = \\'%TestResult%\\'/);
   assert.match(shared, /WHERE \[ValidationStep\] = \\'%ValidationStep%\\'/);
-  assert.doesNotMatch(shared, /ExecuteJavascript|WriteToResultDataTable|Excel\.WriteToExcel|super-secret-value|qb12926a|bridge12926/);
+  assert.doesNotMatch(shared, /ExecuteJavascript|WriteToResultDataTable|Excel\.WriteToExcel|:contains\(|super-secret-value|qb12926a|bridge12926/);
   assert.equal(fs.existsSync(path.join(path.dirname(folder), "common", "WriteToResultDataTable.robin")), false);
+  const book = fs.readFileSync(path.join(folder, "12926.xlsx"));
+  assert.equal(book.subarray(0, 2).toString(), "PK");
+  const bookText = book.toString("utf8");
+  assert.match(bookText, /DataTable/);
+  assert.match(bookText, /Results/);
+  assert.match(bookText, /ValidationStep/);
+  assert.match(bookText, /Verification/);
+  assert.match(bookText, /TestResult/);
+  assert.match(bookText, /DateModified/);
+  assert.match(bookText, /Step1/);
+  assert.match(bookText, /SAVINGS/);
+  const caseFlow = fs.readFileSync(path.join(folder, "PBI12926.robin"), "utf8");
+  assert.doesNotMatch(caseFlow, /LaunchChrome/);
+});
+
+test("a logout that returns to the start page does not click the start href", () => {
+  const { text } = buildPadFlow({
+    startUrl: "https://parabank.parasoft.com/parabank/index.htm",
+    steps: [{
+      text: "Click the Log Out link.",
+      keep: true,
+      url: "https://parabank.parasoft.com/parabank/findtrans.htm",
+      lands: { url: "https://parabank.parasoft.com/parabank/index.htm" },
+      do: [{ op: "click", role: "link", name: "Log Out", exact: true }],
+    }],
+  }, { launchedAlready: true, startUrlVar: false });
+  assert.doesNotMatch(text, /a\[href\*="\/parabank\/index\.htm"\]|:contains\(/);
+  assert.match(text, /Recapture this UI element in PAD/);
+});
+
+test("a recorded link href becomes a PAD click selector", () => {
+  const folder = tempFolder("pbi-77");
+  write(folder, "screens.json", `${JSON.stringify({
+    screens: [{ url: "https://example.test/home", controls: [{ role: "link", name: "PSO Student List", href: "/exitingstudentlist" }] }],
+  }, null, 2)}\n`);
+  write(folder, "steps.json", `${JSON.stringify({
+    steps: [
+      { text: "Open https://example.test/home.", keep: true, do: [{ op: "open", url: "https://example.test/home" }] },
+      { text: "Click the PSO Student List link.", keep: true, do: [{ op: "click", role: "link", name: "PSO Student List", exact: true }] },
+    ],
+  }, null, 2)}\n`);
+  writePadFlow(folder);
+  const subflow = fs.readFileSync(path.join(folder, "PBI77.robin"), "utf8");
+  assert.match(subflow, /a\[href\*="\/exitingstudentlist"\]/);
+  assert.doesNotMatch(subflow, /:contains\(/);
 });
 
 test("a later PBI reuses the same shared login instead of writing it again", () => {
@@ -165,7 +211,7 @@ test("a later PBI reuses the same shared login instead of writing it again", () 
     ...native,
     steps: [
       ...native.steps,
-      { id: "S20", text: "Click the Log Out link.", keep: true, do: [{ op: "click", role: "link", name: "Log Out", exact: true }] },
+      { id: "S20", text: "Click the Log Out link.", keep: true, lands: { url: "https://parabank.parasoft.com/parabank/logout.htm" }, do: [{ op: "click", role: "link", name: "Log Out", exact: true, href: "/parabank/logout.htm" }] },
     ],
   }, null, 2)}\n`);
   writePadFlow(first);
@@ -179,6 +225,8 @@ test("a later PBI reuses the same shared login instead of writing it again", () 
   assert.doesNotMatch(written.text, /PopulateTextField/);
   const signOut = fs.readFileSync(path.join(parent, "common", "SignOut.robin"), "utf8");
   assert.match(signOut, /SET ValidationStep TO \$'''Step7'''/);
+  assert.match(signOut, /a\[href\*="\/parabank\/logout\.htm"\]/);
+  assert.doesNotMatch(signOut, /LaunchChrome|:contains\(/);
   assert.doesNotMatch(signOut, /SET ValidationStep TO \$'''Step1'''/);
   assert.ok(fs.existsSync(path.join(parent, "common", "SignOut.robin")));
 });

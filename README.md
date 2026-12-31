@@ -52,7 +52,7 @@ QABridge writes Robin text, the same text PAD uses when you copy actions. You pa
 2. Install Google Chrome and the [Power Automate browser extension](https://learn.microsoft.com/en-us/power-automate/desktop-flows/install-browser-extensions) for Chrome.
 3. Build the test case, then **Approve**.
 4. Before the first PAD run, fill the blank variables at the top of Main:
-   - `ExcelFilePath`, `ResultSheet`, and `DataTable`
+   - `ExcelFilePath` pointing at `<number>.xlsx`, plus `ResultSheet` and `DataTable`
    - `SqlConnectionString`
    - `UserID` and `Password`
    PAD does not read QABridge's `.env` file. Do not put a real password into a file you commit.
@@ -85,7 +85,7 @@ Copy the whole file, comments included. PAD keeps the comments and turns each ac
 
 A PAD pass means that flow finished. It does not prove the business rule. Read `case.md` for gaps.
 
-The flow uses native PAD browser actions: Populate text field, Press button, Click link, Set drop-down list value, Wait for web page content, If web page contains, and Get details of web page. Each UI element uses a CSS selector, including a label selector when the control has no id. Each action has a comment so the QA team can recapture the UI element in PAD. Drag and drop is left for the QA team to record in PAD.
+The flow uses native PAD browser actions: Populate text field, Press button, Click link, Set drop-down list value, Wait for web page content, If web page contains, and Get details of web page. Each UI element uses a PAD CSS selector, including `a[href*="/path"]` when a link has no id. Each action has a comment so the QA team can recapture the UI element in PAD. Drag and drop is left for the QA team to record in PAD.
 
 Main follows the usual QA shape: blank setup variables, an Excel SQL loop, named subflows, and Pass or Fail written back with an UPDATE on the result sheet. Excel is opened with an ACE OLEDB SQL connection, not the Excel app. The result sheet uses ValidationStep, TestResult, and DateModified.
 
@@ -104,6 +104,7 @@ The folder is `pbi/pbi-<number>/`.
 | `case.md` | The manual test case, including gaps |
 | `<number>.spec.ts` | The Playwright test |
 | `<number>.robin` | The Power Automate Desktop flow for this PBI |
+| `<number>.xlsx` | Excel workbook with `DataTable` sample rows and `Results` steps for the PAD run |
 | `common/SignIn.robin` | Shared sign-in, when the steps log in. Later PBIs reuse this file when the sign-in page is the same |
 | `<number>-test-case.csv` | The Azure DevOps import file |
 | `result.txt` | Pass or fail for the last run |
