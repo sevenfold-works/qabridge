@@ -147,8 +147,17 @@ function listen() {
       send({ type: "gap", reason: "A control had no name, so that action was not saved." });
       return null;
     }
-    return { role: role(el), name: label, ...testId(el) };
+    return { role: role(el), name: label, ...testId(el), ...linkHref(el) };
   };
+  function linkHref(el) {
+    const anchor = el.closest?.("a") || (el.matches?.("a") ? el : null);
+    if (!anchor) return {};
+    try {
+      const url = new URL(anchor.getAttribute("href") || "", location.href);
+      if (url.pathname && url.pathname !== "/") return { href: url.pathname };
+    } catch { /* a missing href still leaves the label */ }
+    return {};
+  }
   let skipClick = false;
   let clickTimer = 0;
   let hoverTimer = 0;
@@ -168,7 +177,7 @@ function listen() {
       if (hoverNode !== el) return;
       const label = name(el);
       if (!label) return;
-      const item = { role: role(el), name: label, ...testId(el) };
+      const item = { role: role(el), name: label, ...testId(el), ...linkHref(el) };
       const key = `${item.role}\n${item.name}`;
       if (key === lastHover) return;
       lastHover = key;
@@ -348,11 +357,16 @@ export function createSession(browser) {
       screen = { url, controls: [] };
       screens.push(screen);
     }
-    const seen = new Set(screen.controls.map(c => `${c.role}\n${c.name.toLowerCase()}\n${c.testId ?? ""}`));
+    const seen = new Map(screen.controls.map(c => [`${c.role}\n${c.name.toLowerCase()}\n${c.testId ?? ""}`, c]));
     for (const control of controls) {
       const key = `${control.role}\n${control.name.toLowerCase()}\n${control.testId ?? ""}`;
-      if (seen.has(key) || screen.controls.length >= 400) continue;
-      seen.add(key);
+      const existing = seen.get(key);
+      if (existing) {
+        if (!existing.href && control.href) existing.href = control.href;
+        continue;
+      }
+      if (screen.controls.length >= 400) continue;
+      seen.set(key, control);
       screen.controls.push(control);
     }
   }
@@ -452,6 +466,7 @@ export function createSession(browser) {
       } else if (type !== "back" && type !== "forward") {
         Object.assign(event, { role: pick(data.role, 20) ?? "", name: pick(data.name) ?? "" });
         if (pick(data.testId)) Object.assign(event, { testId: pick(data.testId), testAttr: pick(data.testAttr, 20) });
+        if (pick(data.href, 200)) event.href = pick(data.href, 200);
         if (data.secret === true) event.secret = true;
         if (type === "drag") {
           event.toRole = pick(data.toRole, 20) ?? "";
@@ -480,6 +495,7 @@ export function createSession(browser) {
           control.testId = event.testId;
           if (event.testAttr) control.testAttr = event.testAttr;
         }
+        if (event.href) control.href = event.href;
         const extra = type === "drag" && event.toName ? [{ role: event.toRole || "button", name: event.toName }] : [];
         remember(event.url, [control, ...extra, ...(event.trail || [])]);
       }
